@@ -38,7 +38,6 @@ export default function MercListForm({
   const { fabricantes, usuario, isOfflineMode } =
     useLoaderData<MercPageLoaderData>();
 
-  // const query = new URL(location.href).searchParams;
   const [searchParams] = useSearchParams();
 
   const handleFormChange = (e: React.ChangeEvent<HTMLFormElement>) => {
@@ -49,9 +48,6 @@ export default function MercListForm({
         delay = 500;
         break;
     }
-    // if (e.target.name.endsWith("Min")) {
-    //   delay = 500;
-    // }
 
     submitForm(delay);
   };
@@ -137,6 +133,7 @@ export default function MercListForm({
                   type="search"
                   name="descricao"
                   id="descricao"
+                  defaultValue={searchParams.get("descricao")?.toString() || undefined}
                   placeholder="Pesquisar por descrição..."
                   className="block h-fit w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 pl-10 text-lg text-gray-800 placeholder-gray-400 transition-all outline-none hover:border-gray-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:border-gray-400 disabled:bg-gray-200 disabled:opacity-70 data-readonly:bg-gray-50"
                 />
