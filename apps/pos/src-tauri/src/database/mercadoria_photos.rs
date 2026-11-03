@@ -7,7 +7,7 @@ use std::{
 use bytes::Bytes;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_http::reqwest::multipart::{Form, Part};
 
 use crate::{

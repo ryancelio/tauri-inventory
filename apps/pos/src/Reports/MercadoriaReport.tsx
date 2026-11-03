@@ -5,12 +5,7 @@ import {
   MercadoriaFilter,
   type MercadoriaReport,
 } from "@tauri-inventory/types";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getCategorias, getMercadoriaReport } from "../api/apiHelper";
 import { useToast } from "../context/Toast/ToastContext";
 import { jsPDF } from "jspdf";
@@ -20,8 +15,12 @@ import { message, save } from "@tauri-apps/plugin-dialog";
 import { parseFiltrosParaTexto } from "./FilterTranslator";
 import { useLoaderData } from "react-router";
 import { MercPageLoaderData } from "../Routes/App/Mercadorias/MercadoriasTable/MercadoriaPage";
-import { getPrinters, printPdf } from "../backend/backendHelper";
-import { Download, Printer } from "lucide-react";
+import {
+  getPrinters,
+  PrintingStatus,
+  printPdf,
+} from "../backend/backendHelper";
+import { CheckCircle, Download, Printer, XCircle } from "lucide-react";
 import SimpleSelect from "../Routes/App/Components/SimpleSelect";
 import { Item } from "../Routes/App/Mercadorias/MercadoriaEdit/FormComponents/BASE-UI/AutoCompleteDropdown/AutoCompleteDropdown";
 import FullscreenModalWrapper from "../Routes/App/SharedComponents/FullscreenModal";
@@ -31,6 +30,7 @@ import {
   getMargem,
   MercadoriaReportRow,
 } from "./MercadoriaReportRow";
+import { listen } from "@tauri-apps/api/event";
 
 export function MercadoriaReport({
   filter,
@@ -39,23 +39,37 @@ export function MercadoriaReport({
   filter: MercadoriaFilter;
   onClose: () => void;
 }) {
-  const [mercadoriaList, setMercadoriaList] =
-    useState<ApiListResponse<MercadoriaReport> | null>(null);
-  const [categorias, setCategorias] = useState<ICategoria[]>([]);
-  const [printers, setPrinters] = useState<string[]>([]);
-  const [isLoading, setLoading] = useState(true);
   const { fabricantes, grupos, atributos, usuario, lojas } =
     useLoaderData<MercPageLoaderData>();
 
+  const [mercadoriaList, setMercadoriaList] =
+    useState<ApiListResponse<MercadoriaReport> | null>(null);
+  const [categorias, setCategorias] = useState<ICategoria[]>([]);
+  const [isLoading, setLoading] = useState(true);
+
+  const [printers, setPrinters] = useState<string[]>([]);
+  const [selectedPrinter, setSelectedPrinter] = useState<string | null>(null);
+  const [printingStatus, setPrintingStatus] = useState<PrintingStatus | null>(
+    null,
+  );
+
   const reportRef = useRef<HTMLDivElement>(null);
-  const printerSelectorRef = useRef<HTMLSelectElement>(null);
   const parentRef = useRef<HTMLDivElement>(null);
   const hoje = new Date().toLocaleDateString("pt-BR").replace(/\//g, "-");
 
   const toaster = useToast();
   const focusRef = useRef(null);
 
-  // console.log(filter);
+  useEffect(() => {
+    const unlisten = listen<PrintingStatus>("PRINT://status", (status) => {
+      setPrintingStatus(status.payload);
+    });
+
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
+
   useEffect(() => {
     const getMercs = async () => {
       try {
@@ -64,7 +78,13 @@ export function MercadoriaReport({
         const categorias = await getCategorias();
         setMercadoriaList(mercs);
         setCategorias(categorias);
-        setPrinters(await getPrinters());
+        const printersResponse = await getPrinters();
+        setPrinters(printersResponse.availablePrinters);
+        setSelectedPrinter(
+          printersResponse.defaultPrinter ||
+            printersResponse.availablePrinters[0] ||
+            null,
+        );
       } catch (e: any) {
         console.error(e);
         toaster.toast({
@@ -166,7 +186,8 @@ export function MercadoriaReport({
   };
 
   const handlePrint = async () => {
-    if (!printerSelectorRef.current) {
+    if (!selectedPrinter) {
+      console.error("No selected Printer");
       return;
     }
     try {
@@ -175,7 +196,7 @@ export function MercadoriaReport({
         throw new Error("Nenhuma mercadoria selecionada");
       }
 
-      const printerName = printerSelectorRef.current.value;
+      const printerName = selectedPrinter;
       await printPdf(printerName, Array.from(pdf));
 
       toaster.toast({
@@ -275,7 +296,7 @@ export function MercadoriaReport({
     // `Estoque` (uma linha por mercadoria/loja), então a coluna existe mesmo
     // para lojas sem estoque cadastrado — nesses casos a célula fica vazia.
     const estoqueHeaders: CellInput[] = lojas.map((loja) => ({
-      content: `Est ${loja.nome}`,
+      content: `${loja.nome}`,
       styles: { halign: "center" },
     }));
 
@@ -289,8 +310,9 @@ export function MercadoriaReport({
       });
 
     const nomeFabricante = (merc: MercadoriaReport) =>
-      merc.fabricante.nome[0].toUpperCase().concat(merc.fabricante.nome.slice(1)) ||
-      "-";
+      merc.fabricante.nome[0]
+        .toUpperCase()
+        .concat(merc.fabricante.nome.slice(1)) || "-";
 
     const table: tableTypes = {
       header: [
@@ -394,7 +416,8 @@ export function MercadoriaReport({
           <div className="flex flex-wrap items-center gap-3">
             <SimpleSelect
               items={printersItems}
-              selectRef={printerSelectorRef}
+              value={selectedPrinter || ""}
+              setValue={setSelectedPrinter}
               disabled={isLoading}
               isLoading={isLoading}
               name="printer"
@@ -407,8 +430,21 @@ export function MercadoriaReport({
                 disabled={isLoading}
                 className="flex items-center gap-2 rounded-l-lg bg-cmblue px-4 py-2 text-sm font-medium text-white transition-all hover:brightness-110 active:brightness-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Printer size={18} />
-                <span>Imprimir</span>
+                {printingStatus === "Cancelled" ? (
+                  <>
+                    <XCircle />
+                    <span>Erro ao imprimir</span>
+                  </>
+                ) : printingStatus === "Completed" ? (
+                  <>
+                    <CheckCircle /> <span>Impresso!</span>
+                  </>
+                ) : (
+                  <>
+                    <Printer size={18} />
+                    <span>Imprimir</span>
+                  </>
+                )}
               </button>
 
               {/* Separador translúcido para as cores não colidirem diretamente */}
@@ -477,7 +513,7 @@ export function MercadoriaReport({
                     <div className={colLayout.fabricante}>Fabricante</div>
                     {lojas.map((loja) => (
                       <div key={loja.id} className={colLayout.est}>
-                        Est {loja.nome}
+                        {loja.nome}
                       </div>
                     ))}
                     {usuario.funcao !== "vendedor" && (

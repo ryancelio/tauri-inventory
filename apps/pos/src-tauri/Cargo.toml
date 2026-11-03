@@ -48,5 +48,7 @@ keyring = "4.1"
 bytes = "1.11.1"
 futures = "0.3"
 
+printers = "2.3"
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"

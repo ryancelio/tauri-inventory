@@ -1,157 +1,123 @@
+use std::time::Duration;
+
 use crate::ApiResponse;
 use crate::RustApiError;
-use std::{fs::File, io::Write, process::Command};
+use printers::common::base::job::PrinterJobOptions;
+use printers::common::base::job::PrinterJobState;
+use printers::get_printer_by_name;
+use printers::{get_default_printer, get_printers};
+use serde::Deserialize;
+use serde::Serialize;
+use tauri::AppHandle;
+use tauri::Emitter;
+use tokio::time::Instant;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrintersList {
+    pub available_printers: Vec<String>,
+    pub default_printer: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Clone, Copy)]
+pub enum PrinterJobStatus {
+    Pending,
+    Printing,
+    Cancelled,
+    Completed,
+    Unknown,
+}
+fn map_state(printer_state: &PrinterJobState) -> PrinterJobStatus {
+    match printer_state {
+        PrinterJobState::PENDING => PrinterJobStatus::Pending,
+        PrinterJobState::PROCESSING => PrinterJobStatus::Printing,
+        PrinterJobState::CANCELLED => PrinterJobStatus::Cancelled,
+        PrinterJobState::COMPLETED => PrinterJobStatus::Completed,
+        PrinterJobState::PAUSED => PrinterJobStatus::Pending,
+        PrinterJobState::UNKNOWN => PrinterJobStatus::Unknown,
+    }
+}
+
+pub fn check_print_job_status(job_id: u64, printer: String) -> PrinterJobStatus {
+    let printer = get_printer_by_name(&printer);
+
+    if let Some(printer) = printer {
+        match printer
+            .get_active_jobs()
+            .iter()
+            .find(|job| job.id == job_id)
+        {
+            None => return PrinterJobStatus::Completed,
+            Some(job) => return map_state(&job.state),
+        }
+    } else {
+        return PrinterJobStatus::Unknown;
+    }
+}
+
+pub fn watch_print_job(job_id: u64, printer: String, app: &AppHandle) -> Result<(), RustApiError> {
+    let app = app.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = Instant::now();
+        let mut last: Option<PrinterJobStatus> = None;
+
+        loop {
+            let status = check_print_job_status(job_id, printer.clone());
+            let timed_out = started.elapsed() > Duration::from_secs(300);
+            let status = if timed_out {
+                PrinterJobStatus::Unknown
+            } else {
+                status
+            };
+
+            if last != Some(status) {
+                last = Some(status);
+                let _ = app.emit("PRINT://status", status);
+            }
+
+            if matches!(
+                status,
+                PrinterJobStatus::Completed | PrinterJobStatus::Cancelled
+            ) {
+                break;
+            }
+
+            std::thread::sleep(Duration::from_millis(1000));
+        }
+    });
+    Ok(())
+}
 
 #[tauri::command]
-pub fn get_printers() -> Result<Vec<String>, RustApiError> {
-    #[cfg(target_os = "windows")]
-    {
-        let output = match Command::new("powershell")
-            .args(["-Command", "(Get-WmiObject -Class Win32_Printer).Name"])
-            .output()
-        {
-            Ok(val) => val,
-            Err(e) => {
-                println!("{e}");
-                return {
-                    use crate::ApiResponse;
+pub fn get_printers_command() -> Result<PrintersList, RustApiError> {
+    let printers = get_printers()
+        .iter()
+        .map(|printer| printer.name.clone())
+        .collect();
+    let default_printer = get_default_printer().map(|printer| printer.name.clone());
 
-                    Err(RustApiError {
-                        code: 500,
-                        message: ApiResponse {
-                            response: "Erro ao imprimir.".to_string(),
-                        },
-                    })
-                };
-            }
-        };
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let printers: Vec<String> = stdout
-            .lines()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-
-        Ok(printers)
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        let output = match Command::new("lpstat").arg("-a").output() {
-            Ok(val) => val,
-            Err(e) => {
-                println!("{e}");
-                return {
-                    use crate::ApiResponse;
-
-                    Err(RustApiError {
-                        code: 500,
-                        message: ApiResponse {
-                            response: "Erro ao imprimir.".to_string(),
-                        },
-                    })
-                };
-            }
-        };
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let printers: Vec<String> = stdout
-            .lines()
-            .filter_map(|l| l.split_whitespace().next().map(|s| s.to_string()))
-            .collect();
-
-        Ok(printers)
-    }
+    Ok(PrintersList {
+        available_printers: printers,
+        default_printer: default_printer,
+    })
 }
 
 #[tauri::command]
 pub async fn print_pdf(
     printer_name: String,
     pdf_bytes: Vec<u8>,
+    app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let temp_dir = std::env::temp_dir();
-    let file_path = temp_dir.join(format!(
-        "relatorio_{}.pdf",
-        std::time::UNIX_EPOCH.elapsed().unwrap().as_millis()
-    ));
-    let mut file = match File::create(&file_path) {
-        Ok(val) => val,
-        Err(e) => {
-            println!("{e}");
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: "Erro ao imprimir".to_string(),
-                },
-            });
-        }
-    };
+    let printer = printers::get_printer_by_name(&printer_name)
+        .ok_or(RustApiError::from_str("Impressora inválida."))?;
 
-    match file.write_all(&pdf_bytes) {
-        Err(e) => {
-            println!("{e}");
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: "Erro ao imprimir".to_string(),
-                },
-            });
-        }
-        _ => (),
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        use crate::ApiResponse;
-
-        let command = format!("Start-Process -FilePath '{}' -Verb PrintTo '{}' -PassThru | %{{sleep 5;$_}} | stop-process", file_path.display(), printer_name);
-
-        let status = Command::new("powershell")
-            .args(["-WindowStyle", "Hidden", "-Command", &command])
-            .status()
-            .map_err(|e| RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: format!("{e}"),
-                },
-            })?;
-
-        if status.success() {
-            Ok(ApiResponse {
-                response: "Relatorio impresso com sucesso!".to_string(),
-            })
-        } else {
-            Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: "Falha ao imprimir".to_string(),
-                },
-            })
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let status = Command::new("lp")
-            .args(["-d", &printer_name, &file_path.to_string_lossy()])
-            .status()
-            .map_err(|e| RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: format!("{e}"),
-                },
-            })?;
-
-        if status.success() {
-            Ok(ApiResponse {
-                response: "Relatorio impresso com sucesso!".to_string(),
-            })
-        } else {
-            Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: "Falha ao imprimir".to_string(),
-                },
-            })
-        }
-    }
+    let job = printer
+        .print(&pdf_bytes, PrinterJobOptions::none())
+        .map_err(|err| {
+            eprintln!("{:?}", err);
+            RustApiError::from_str("Erro ao imprimir.")
+        })?;
+    watch_print_job(job, printer_name, &app)?;
+    Ok("Enviado à empresora.".into())
 }

@@ -34,10 +34,21 @@ export async function getApiStatusCheck() {
     "get_api_status_check",
   );
 }
+export type PrintingStatus =
+  "Pending" | "Printing" | "Cancelled" | "Completed" | "Unknown";
+
+export interface PrinterList {
+  availablePrinters: string[];
+  defaultPrinter?: string;
+}
 
 export async function getPrinters() {
-  return await invoke<string[]>("get_printers");
+  return await invoke<PrinterList>("get_printers_command");
 }
+
+// export async function getPrintJobStatus(printer: String) {
+//   return await invoke<String>("check_print_job_status", { printer });
+// }
 
 export async function printPdf(printerName: string, pdfBytes: number[]) {
   return await invoke<ApiResponse>("print_pdf", { printerName, pdfBytes });
@@ -88,7 +99,7 @@ export async function getApiUrl() {
   return await invoke<string>("command_get_api_url");
 }
 
-export interface ConfigCheckResult{
+export interface ConfigCheckResult {
   apiUrl?: string;
 }
 export async function checkConfigIsComplete() {
@@ -104,7 +115,7 @@ export async function checkConfigIsComplete() {
   }
 
   if (apiUrl === undefined || apiUrl === "") {
-    errors.apiUrl = "URL da API não configurada."
+    errors.apiUrl = "URL da API não configurada.";
   }
 
   return errors;

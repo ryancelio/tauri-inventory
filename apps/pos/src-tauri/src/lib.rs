@@ -193,7 +193,7 @@ pub fn run() {
             offline::backups::get_backup_date,
             offline::backups::get_latest_backup,
             offline::backups::automatic_backup_download,
-            printers::get_printers,
+            printers::get_printers_command,
             printers::print_pdf,
             update::start_update,
             update::automatic_update_check,
