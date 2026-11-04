@@ -980,6 +980,50 @@ export const listarMercadoriaKey = async (
   }
 };
 
+export const obterMercadoriaKey = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const key = Number(req.params.key);
+
+    // Key inválida não é erro: a URL pode ter sido montada à mão. Devolver
+    // `null` permite à UI cair no fallback sem derrubar o loader da página.
+    if (!Number.isInteger(key) || key <= 0) {
+      return res.status(200).json(null);
+    }
+
+    const examples = (await sequelize.query(
+      `
+    SELECT
+      m.id,
+      m.\`key\`,
+      m.descricao
+    FROM mercadorias AS m
+    INNER JOIN (
+      SELECT \`key\`, MIN(id) AS id
+      FROM mercadorias
+      WHERE \`key\` = :key
+      GROUP BY \`key\`
+    ) AS examples
+      ON examples.\`key\` = m.\`key\`
+      AND examples.id = m.id
+    LIMIT 1
+  `,
+      {
+        replacements: { key },
+        type: QueryTypes.SELECT,
+      },
+    )) as { id: number; key: number; descricao: string }[];
+
+    return res.status(200).json(examples[0] ?? null);
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ response: "Failed to get MercadoriaKey" });
+  }
+};
+
 // GET mercadorias/simple?q=""
 export const listarMercadoriasSimple = async (
   req: Request,

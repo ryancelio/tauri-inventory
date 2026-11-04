@@ -129,6 +129,7 @@ pub fn run() {
             database::mercadoria::create_mercadoria,
             database::mercadoria::delete_mercadoria,
             database::mercadoria::get_mercadoria_key_listing,
+            database::mercadoria::get_mercadoria_by_key,
             database::mercadoria::get_mercadorias_simple,
             database::mercadoria::get_mercadorias_simple_log,
             database::categoria::get_categorias,

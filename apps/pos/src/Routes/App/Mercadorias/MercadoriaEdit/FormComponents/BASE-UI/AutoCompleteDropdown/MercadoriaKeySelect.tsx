@@ -11,8 +11,23 @@ interface AsyncSearchComboboxProps {
   textSize?: "large" | "small";
   classNames?: { wrapper?: string; input?: string };
   selectedItem?: MercadoriaKeyListing | null;
+  /**
+   * Item inicial quando o componente **não** é controlado. Útil para semear um
+   * filtro a partir da URL: o formulário é remontado (`key`) quando ela muda.
+   */
+  defaultSelectedItem?: MercadoriaKeyListing | null;
   onValueChange?: (item: MercadoriaKeyListing | null) => void;
+  form?: string;
+  name?: string;
+  /**
+   * Quando a seleção é enviada em um `<form>`, usa `MercadoriaKeyListing.key`
+   * em vez do objeto inteiro. É o formato aceito pelo filtro `key` da query.
+   */
+  onlyKeyValue?: boolean;
 }
+
+/** Referência estável: evita recriar o hidden input a cada render. */
+const itemToKey = (item: MercadoriaKeyListing) => String(item.key);
 
 export default function MercadoriaKeySelect({
   label,
@@ -20,8 +35,12 @@ export default function MercadoriaKeySelect({
   textSize = "large",
   classNames,
   selectedItem: controlledSelectedItem,
+  defaultSelectedItem,
   onValueChange,
   keyAtual,
+  form,
+  name,
+  onlyKeyValue = false,
 }: AsyncSearchComboboxProps) {
   const id = React.useId();
 
@@ -29,7 +48,7 @@ export default function MercadoriaKeySelect({
     MercadoriaKeyListing[]
   >([]);
   const [internalSelectedValue, setInternalSelectedValue] =
-    React.useState<MercadoriaKeyListing | null>(null);
+    React.useState<MercadoriaKeyListing | null>(defaultSelectedItem ?? null);
   const [searchValue, setSearchValue] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
@@ -46,7 +65,7 @@ export default function MercadoriaKeySelect({
   const items = React.useMemo(() => {
     if (
       !selectedValue ||
-      searchResults.some((item) => item.id === selectedValue.id)
+      searchResults.some((item) => item.key === selectedValue.key)
     ) {
       return searchResults;
     }
@@ -69,6 +88,8 @@ export default function MercadoriaKeySelect({
     <Combobox.Root
       items={items}
       itemToStringLabel={(item: MercadoriaKeyListing) => item.descricao}
+      itemToStringValue={onlyKeyValue ? itemToKey : undefined}
+      isItemEqualToValue={(item, value) => item.key === value.key}
       filter={null}
       value={selectedValue}
       onOpenChangeComplete={(open) => {
@@ -76,6 +97,8 @@ export default function MercadoriaKeySelect({
           setSearchResults([selectedValue]);
         }
       }}
+      form={form}
+      name={name ?? "key"}
       onValueChange={(nextSelectedValue) => {
         if (controlledSelectedItem === undefined) {
           setInternalSelectedValue(nextSelectedValue);

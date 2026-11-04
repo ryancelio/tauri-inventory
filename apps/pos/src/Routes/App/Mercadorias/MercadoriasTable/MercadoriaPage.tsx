@@ -1,13 +1,18 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
-  EstoqueFilter,
-  MercadoriaFilter,
-} from "@tauri-inventory/types";
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { EstoqueFilter, MercadoriaFilter } from "@tauri-inventory/types";
 import {
   getAtributos,
   getFabricantes,
   getGrupos,
   getLojas,
+  getMercadoriaByKey,
   getMercadorias,
 } from "../../../../api/apiHelper";
 import {
@@ -24,15 +29,22 @@ import MercListForm from "./TableInternalComp/MercListForm";
 import qs from "qs";
 import MercadoriasListSkeleton from "../MercadoriaEdit/Skeleton/MercadoriaListSkeleton";
 import { userContext } from "../../../../context/contexts";
-import { getApiUrl, getIsOfflineModeActive } from "../../../../backend/backendHelper";
+import {
+  getApiUrl,
+  getIsOfflineModeActive,
+} from "../../../../backend/backendHelper";
 import { useToast } from "../../../../context/Toast/ToastContext";
 import MercadoriaListVirtual from "./MercadoriaListVirtual";
 import { MercadoriaReport } from "../../../../Reports/MercadoriaReport";
 import { AnimatePresence } from "motion/react";
 import FormDrawer from "./TableInternalComp/FormDrawer";
-
-const ESTOQUE_POSITIVO_KEY = /^estoque(\d+)Positivo$/;
-const ESTOQUE_MIN_KEY = /^estoque(\d+)Min$/;
+import {
+  ESTOQUE_MIN_KEY,
+  ESTOQUE_POSITIVO_KEY,
+  estoqueDefaultsFromParams,
+  formSignature,
+  preserveTableState,
+} from "./mercFilterParams";
 
 /**
  * Coleta, das chaves da query, o filtro de estoque por loja.
@@ -47,7 +59,9 @@ const ESTOQUE_MIN_KEY = /^estoque(\d+)Min$/;
  * - `estoque<id>Positivo=on` → `{ gt: 0 }` (checkbox "tem estoque");
  * - `estoque<id>Min=<n>` → `{ gte: n }` ("mín. n unidades").
  */
-function parseEstoqueFilter(parsedQuery: Record<string, unknown>): EstoqueFilter {
+function parseEstoqueFilter(
+  parsedQuery: Record<string, unknown>,
+): EstoqueFilter {
   const estoque: EstoqueFilter = {};
 
   for (const [key, value] of Object.entries(parsedQuery)) {
@@ -192,13 +206,25 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
     if (!usuario) {
       throw new Error("Usuario deve estar logado.");
     }
+    const [isOfflineMode, fabricantes, grupos, atributos, apiUrl, lojas] = await Promise.all(
+      [
+        getIsOfflineModeActive(),
+        getFabricantes(),
+        getGrupos(),
+        getAtributos(),
+        getApiUrl(),
+        getLojas(),
+      ]
+    );
 
-    const isOfflineMode = await getIsOfflineModeActive();
-    const fabricantes = await getFabricantes();
-    const grupos = await getGrupos();
-    const atributos = await getAtributos();
-    const apiUrl = await getApiUrl();
-    const lojas = await getLojas();
+    // Só quando o filtro `key` está na URL: serve para o drawer exibir a
+    // descrição em vez do número. Best-effort — se falhar (offline, key
+    // removida), a UI cai no fallback com o próprio número.
+    const keyQuery = Number(parsedQuery.key);
+    const keyMercadoria =
+      Number.isInteger(keyQuery) && keyQuery > 0
+        ? await getMercadoriaByKey(keyQuery).catch(() => null)
+        : null;
 
     return {
       mercadorias,
@@ -210,6 +236,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
       isOfflineMode,
       filter,
       lojas,
+      keyMercadoria,
     };
   } catch (e: any) {
     // Verifica se o erro possui a estrutura específica retornada pelo Rust
@@ -256,75 +283,166 @@ function MercadoriasError() {
 }
 
 export function Component() {
-  const { mercadorias, usuario, filter, atributos, grupos, lojas } =
-    useLoaderData<typeof loader>();
+  const {
+    mercadorias,
+    usuario,
+    filter,
+    atributos,
+    grupos,
+    lojas,
+    keyMercadoria,
+  } = useLoaderData<typeof loader>();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [reportOpen, setReportOpen] = useState(false);
-  const [resetKey, setResetKey] = useState(0);
+  // Versão do subtree do formulário. Incrementada sempre que os inputs
+  // precisam ser re-semeados a partir da URL (sync externo ou "Remover
+  // filtros"). Como os inputs são não-controlados, remontar é o que aplica os
+  // novos `defaultValue`/`defaultChecked` sem controlá-los pela URL — controlar
+  // pela URL faria o valor só aparecer depois do loader, causando o delay.
+  const [formVersion, setFormVersion] = useState(0);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const caracteristicasRef = useRef<any>({});
+  // Os filtros de características vivem fora do <form> (drawer). Semear o ref
+  // com o que veio da URL evita que um submit de outro campo os apague.
+  const caracteristicasRef = useRef<any>(filter.filter?.caracteristicas ?? {});
 
-  const resetFormKey = useCallback(() => {
-    setResetKey((prev) => prev + 1);
-  }, [setResetKey]);
+  // `submitForm` roda dentro de um timeout, quando o `searchParams` do render
+  // já pode estar desatualizado. O ref mantém a ordenação atual acessível.
+  const searchParamsRef = useRef(searchParams);
+  useEffect(() => {
+    searchParamsRef.current = searchParams;
+  }, [searchParams]);
 
-  const submitForm = (delay = 500) => {
+  // Última query que o próprio formulário escreveu. Se a URL mudar para algo
+  // diferente disso, a mudança veio de fora e os inputs precisam acompanhar.
+  const lastWrittenSignature = useRef(formSignature(searchParams));
+
+  const estoqueDefaults = useMemo(
+    () => estoqueDefaultsFromParams(searchParams),
+    [searchParams],
+  );
+
+  const bumpFormVersion = useCallback(() => {
+    setFormVersion((version) => version + 1);
+  }, []);
+
+  const cancelPendingSubmit = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
     }
-    timeoutRef.current = setTimeout(() => {
-      if (!formRef.current) return;
-      const formData = new FormData(formRef.current);
-      const data = Object.fromEntries(formData.entries());
+  }, []);
 
-      for (const [key, value] of Object.entries(data)) {
-        if(value === ""){
-          delete data[key]
+  // Não deixar um submit agendado disparar depois que a rota sair.
+  useEffect(() => () => cancelPendingSubmit(), [cancelPendingSubmit]);
+
+  const writeParams = useCallback(
+    (params: URLSearchParams) => {
+      lastWrittenSignature.current = formSignature(params);
+      setSearchParams(params, { replace: true });
+    },
+    [setSearchParams],
+  );
+
+  /**
+   * URL -> inputs. Só roda quando o filtro mudou por fora do formulário:
+   * submits feitos aqui já atualizaram `lastWrittenSignature` e são ignorados,
+   * assim como mudanças de ordenação/paginação.
+   */
+  useEffect(() => {
+    const incoming = formSignature(searchParams);
+    if (incoming === lastWrittenSignature.current) return;
+
+    // Uma navegação externa vence uma edição ainda não submetida.
+    cancelPendingSubmit();
+    lastWrittenSignature.current = incoming;
+    caracteristicasRef.current = filter.filter?.caracteristicas ?? {};
+    bumpFormVersion();
+  }, [searchParams, filter, cancelPendingSubmit, bumpFormVersion]);
+
+  const submitForm = useCallback(
+    (delay = 500) => {
+      cancelPendingSubmit();
+      timeoutRef.current = setTimeout(() => {
+        timeoutRef.current = null;
+        if (!formRef.current) return;
+        const formData = new FormData(formRef.current);
+        const data = Object.fromEntries(formData.entries());
+
+        for (const [key, value] of Object.entries(data)) {
+          if (value === "") {
+            delete data[key];
+          }
         }
-      }
 
-      if (Object.keys(caracteristicasRef.current).length > 0) {
-        data.caracteristicas = caracteristicasRef.current;
-      }
+        if (Object.keys(caracteristicasRef.current).length > 0) {
+          data.caracteristicas = caracteristicasRef.current;
+        }
 
-      const queryString = qs.stringify(data, { arrayFormat: "brackets",skipNulls: true });
-      // navigate(`?${queryString}`, { replace: true });
+        const queryString = qs.stringify(data, {
+          arrayFormat: "brackets",
+          skipNulls: true,
+        });
 
-      // A ordenação (`sortBy`/`sortOrder`) não vem do formulário — é estado
-      // da URL, controlado pelo cabeçalho da tabela — e o `queryString` é
-      // reconstruído do zero a cada submit. Sem reinjetar aqui, todo filtro
-      // enviado apagaria a ordenação atual.
-      const params = new URLSearchParams(queryString);
-      for (const key of ["sortBy", "sortOrder"] as const) {
-        const value = searchParams.get(key);
-        if (value) params.set(key, value);
-      }
+        // Ordenação e tamanho de página não vêm do formulário — são estado da
+        // tabela — e o `queryString` é reconstruído do zero a cada submit. Sem
+        // reinjetar aqui, todo filtro enviado apagaria esse estado.
+        const params = new URLSearchParams(queryString);
+        preserveTableState(params, searchParamsRef.current);
 
-      setSearchParams(params);
+        writeParams(params);
+      }, delay);
+    },
+    [cancelPendingSubmit, writeParams],
+  );
 
-    }, delay);
-  };
+  /**
+   * "Remover filtros": limpa o form e preserva o estado da tabela (ordenação e
+   * tamanho da página).
+   *
+   * Não atualiza `lastWrittenSignature` de propósito — assim o efeito de sync
+   * trata a navegação como externa e remonta os inputs com os defaults vazios
+   * (o `reset()` sozinho não limpa o estado interno dos dropdowns).
+   */
+  const cleanFilters = useCallback(() => {
+    cancelPendingSubmit();
+    formRef.current?.reset();
+    caracteristicasRef.current = {};
+
+    // A ordenação é estado da tabela, não um filtro: limpando tudo, o próximo
+    // clique de cabeçalho voltaria a "do zero". O tamanho da página também é
+    // preservado para o "Remover filtros" não trocar 100 por 50.
+    const params = new URLSearchParams();
+    preserveTableState(params, searchParamsRef.current);
+
+    setSearchParams(params, { replace: true });
+  }, [cancelPendingSubmit, setSearchParams]);
 
   const toaster = useToast();
 
   useEffect(() => {
     // TOAST INFO
     const msg = searchParams.get("msg");
-    if (msg) {
-      // Exiba sua notificação: toast.success(msg);
+    if (!msg) return;
 
-      toaster.toast({
-        title: "Deletar Mercadoria",
-        message: msg,
-        type: "success",
-      });
+    toaster.toast({
+      title: "Deletar Mercadoria",
+      message: msg,
+      type: "success",
+    });
 
-      searchParams.delete("msg");
-      setSearchParams(searchParams, { replace: true });
-    }
+    // Não mutar o `searchParams` do render: criar uma cópia evita navegações
+    // extras e mantém o objeto da location intacto.
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("msg");
+        return next;
+      },
+      { replace: true },
+    );
   }, [searchParams, setSearchParams]);
 
   return (
@@ -341,15 +459,17 @@ export function Component() {
       {/* <AnimatePresence mode="wait"> */}
       {/* {isDrawerOpen && ( */}
       <FormDrawer
-        key={resetKey}
+        formVersion={formVersion}
         atributos={atributos}
         caracteristicasRef={caracteristicasRef}
         grupos={grupos}
         isDrawerOpen={isDrawerOpen}
         setIsDrawerOpen={setIsDrawerOpen}
         lojas={lojas}
-        resetKey={resetKey}
+        estoqueDefaults={estoqueDefaults}
+        initialCaracteristicas={filter.filter?.caracteristicas}
         submitForm={submitForm}
+        keyMercadoria={keyMercadoria}
       />
       {/* )} */}
       {/* </AnimatePresence> */}
@@ -358,12 +478,11 @@ export function Component() {
           {/* Header */}
           <div className="z-40 shrink-0">
             <MercListForm
+              key={formVersion}
               openReportModal={() => setReportOpen(true)}
-              caracteristicasRef={caracteristicasRef}
-              formKey={resetKey}
               formRef={formRef}
               openDrawer={() => setIsDrawerOpen(true)}
-              resetFormKey={resetFormKey}
+              cleanFilters={cleanFilters}
               submitForm={submitForm}
             />
           </div>

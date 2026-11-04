@@ -6,11 +6,11 @@ use crate::database::{
     categoria::Categoria,
     estoque::Estoque,
     fabricante::Fabricante,
-    loja::Loja,
     filters::{
         BaseQuery, DateFilter, EstoqueFilter, JsonFilter, NumberFilter, PrimitiveValue,
         StringFilter,
     },
+    loja::Loja,
 };
 
 #[derive(Debug, Serialize, Deserialize, Clone, sqlx::FromRow)]
@@ -216,7 +216,7 @@ pub struct ReportEstoque {
 
 pub type MercadoriaFilter = BaseQuery<MercadoriaInternalFilter>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct MercadoriaKeyListing {
     pub id: i32,

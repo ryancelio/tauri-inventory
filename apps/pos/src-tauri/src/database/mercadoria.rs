@@ -2,14 +2,16 @@ use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, State};
 
-use crate::config::api_url::{get_api_url};
+use crate::config::api_url::get_api_url;
 use crate::database::mercadoria::types::{
     MercadoriaKeyListing, MercadoriaReportResponse, MercadoriaSimple, PartialMercDB,
     SimilarMercCreate,
 };
 use crate::database::{get_body, get_token, try_connection};
 use crate::offline::database::off_mercadorias::{
-    offline_get_mercadoria_report, offline_get_mercadorias, offline_get_similar_mercs, offline_get_simple_merc, offline_get_single_mercadoria,
+    offline_get_merc_by_key, offline_get_mercadoria_key_listing, offline_get_mercadoria_report,
+    offline_get_mercadorias, offline_get_similar_mercs, offline_get_simple_merc,
+    offline_get_single_mercadoria,
 };
 use crate::{database::ApiListResponse, ApiResponse, AppState, RustApiError};
 
@@ -115,6 +117,12 @@ pub async fn get_mercadoria_key_listing(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Vec<MercadoriaKeyListing>, RustApiError> {
+    let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
+
+    if is_offline_mode {
+        return offline_get_mercadoria_key_listing(query, &state).await;
+    }
+
     let api_url = get_api_url(&app)?;
     let token = get_token(&state)?;
 
@@ -129,6 +137,34 @@ pub async fn get_mercadoria_key_listing(
     let response = try_connection(request, identifier, &state, &app).await?;
 
     let body = get_body(&app, response, identifier).await?;
+
+    Ok(body)
+}
+
+#[tauri::command]
+pub async fn get_mercadoria_by_key(
+    key: i32,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<Option<MercadoriaKeyListing>, RustApiError> {
+    let app_state: &AppState = state.inner();
+
+    let is_offline_mode = app_state.is_offline_mode.load(Ordering::Relaxed);
+
+    if (is_offline_mode) {
+        return offline_get_merc_by_key(key, state).await;
+    }
+
+    let api_url = get_api_url(&app)?;
+    let token = get_token(&state)?;
+
+    let url = format!("{api_url}/mercadorias/keys/{key}");
+    let request = state.http_client.get(url).bearer_auth(token);
+
+    let identifier = &String::from("get_mercadoria_by_key");
+    let response = try_connection(request, identifier, &state, &app).await?;
+
+    let body = get_body::<Option<MercadoriaKeyListing>>(&app, response, identifier).await?;
 
     Ok(body)
 }
@@ -316,10 +352,9 @@ pub async fn get_mercadorias_simple_log(
 ) -> Result<Vec<MercadoriaSimple>, RustApiError> {
     let is_offline = state.is_offline_mode.load(Ordering::Relaxed);
 
-    if is_offline{
-        return offline_get_simple_merc(search,&state).await;
+    if is_offline {
+        return offline_get_simple_merc(search, &state).await;
     }
-    
 
     let api_url = get_api_url(&app)?;
     let token = get_token(&state)?;

@@ -9,6 +9,7 @@ import {
   listarMercadoriasSimple,
   listarMercadoriasSimpleLog,
   obterMercadoria,
+  obterMercadoriaKey,
   relatorioMercadorias,
   // updateAllSimilarMercs,
   updateSimilarMercsByIdList,
@@ -26,6 +27,8 @@ router.get("/simple/", listarMercadoriasSimple);
 router.get("/simple/log", listarMercadoriasSimpleLog);
 router.get("/:id", obterMercadoria);
 router.get("/keys/listing", listarMercadoriaKey);
+// Depois de `/keys/listing`: caso contrário "listing" seria lido como uma key.
+router.get("/keys/:key", obterMercadoriaKey);
 router.put("/:id", requiredRole(["gerente", "admin"])
 ,bodyParser(updateMercadoriaSchema)
 , alterarMercadoria);

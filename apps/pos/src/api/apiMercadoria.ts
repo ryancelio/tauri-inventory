@@ -95,6 +95,12 @@ export async function getMercadoriaKeyListing(query?: string) {
   });
 }
 
+export async function getMercadoriaByKey(key: number) {
+  return await invoke<MercadoriaKeyListing | null>("get_mercadoria_by_key", {
+    key,
+  });
+}
+
 export async function getMercadoriaSimpleListing(query?: string) {
   return await invoke<MercadoriaSimple[]>("get_mercadorias_simple", {
     search: query,

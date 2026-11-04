@@ -1,6 +1,7 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, io::ErrorKind::NotFound};
 
 use serde::{Deserialize, Serialize};
+use sqlx::{Error::RowNotFound, QueryBuilder};
 use tauri::State;
 
 use crate::{
@@ -9,8 +10,8 @@ use crate::{
         estoque::Estoque,
         fabricante::Fabricante,
         mercadoria::types::{
-            Caracteristicas, Mercadoria, MercadoriaFilter, MercadoriaReportResponse,
-            MercadoriaSimple, ReportEstoque, SimilarMerc,
+            Caracteristicas, Mercadoria, MercadoriaFilter, MercadoriaKeyListing,
+            MercadoriaReportResponse, MercadoriaSimple, ReportEstoque, SimilarMerc,
         },
         ApiListResponse,
     },
@@ -75,12 +76,14 @@ fn parse_association_column<T: for<'de> Deserialize<'de>>(
         return Ok(None);
     };
 
-    serde_json::from_str(json).map(Some).map_err(|e| RustApiError {
-        code: 500,
-        message: ApiResponse {
-            response: format!("Erro interno ao desserializar a coluna {column}: {e}"),
-        },
-    })
+    serde_json::from_str(json)
+        .map(Some)
+        .map_err(|e| RustApiError {
+            code: 500,
+            message: ApiResponse {
+                response: format!("Erro interno ao desserializar a coluna {column}: {e}"),
+            },
+        })
 }
 
 impl SQLiteMercadoria {
@@ -213,23 +216,22 @@ pub async fn offline_get_single_mercadoria(
         " AND deletedAt IS NULL"
     };
 
-    let mercadoria: SQLiteMercadoria = match sqlx::query_as(&format!(
-        "{MERCADORIAS_SELECT}WHERE id = ?{deleted_clause}"
-    ))
-    .bind(id)
-    .fetch_one(&pool)
-    .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline: {}", err),
-                },
-            })
-        }
-    };
+    let mercadoria: SQLiteMercadoria =
+        match sqlx::query_as(&format!("{MERCADORIAS_SELECT}WHERE id = ?{deleted_clause}"))
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+        {
+            Ok(val) => val,
+            Err(err) => {
+                return Err(RustApiError {
+                    code: 500,
+                    message: ApiResponse {
+                        response: format!("Erro ao executar a consulta no modo offline: {}", err),
+                    },
+                })
+            }
+        };
 
     let fabricante = offline_get_single_fabricante(mercadoria.fabricante_id, state).await?;
     let categoria = offline_get_single_categoria(mercadoria.categoria_id, state).await?;
@@ -416,6 +418,87 @@ pub async fn offline_get_mercadoria_report(
     })
 }
 
+pub async fn offline_get_mercadoria_key_listing(
+    query: Option<String>,
+    state: &State<'_, AppState>,
+) -> Result<Vec<MercadoriaKeyListing>, RustApiError> {
+    let mut builder = QueryBuilder::new(
+        r#"
+        SELECT
+            m.id,
+            m.`key`,
+            m.descricao
+        FROM mercadorias AS m
+        INNER JOIN (
+            SELECT `key`, MIN(id) AS id
+            FROM mercadorias
+        "#,
+    );
+    if let Some(query) = query {
+        builder.push(" WHERE descricao LIKE ");
+        builder.push_bind(format!("%{}%", query));
+    }
+
+    builder.push(
+        r#"
+            GROUP BY `key`
+        ) AS examples
+            ON examples.`key` = m.`key`
+            AND examples.id = m.id
+        ORDER BY m.`key`
+        LIMIT 50
+        "#,
+    );
+
+    let pool = get_db_pool(&state)?;
+    let mercadorias_key_listing = builder.build_query_as().fetch_all(&pool).await;
+    mercadorias_key_listing.map_err(|err| {
+        println!("{:?}", err);
+        RustApiError::from_str("Erro ao listar mercadorias.")
+    })
+}
+
+pub async fn offline_get_merc_by_key(
+    key: i32,
+    state: State<'_, AppState>,
+) -> Result<Option<MercadoriaKeyListing>, RustApiError> {
+    let pool = get_db_pool(&state)?;
+    let res = sqlx::query_as(
+        r#"
+SELECT
+    m.id,
+    m.key,
+    m.descricao
+FROM mercadorias AS m
+INNER JOIN (
+    SELECT key , MIN(id) AS id
+    FROM mercadorias
+    WHERE key = ?
+    GROUP BY key
+)   AS examples
+    ON examples.key = m.key
+    AND examples.id = m.id
+LIMIT 1
+"#,
+    )
+    .bind(key)
+    .fetch_one(&pool)
+    .await;
+    if let Err(err) = &res {
+        if let RowNotFound = err {
+            return Ok(None);
+        }
+    }
+    let merc = res
+        .map_err(|err| {
+            println!("{:?}", err);
+            RustApiError::from_str("Erro ao listar mercadoria.")
+        })
+        .map(|res| Some(res));
+
+    merc
+}
+
 pub async fn offline_get_simple_merc(
     search: &'_ str,
     state: &State<'_, AppState>,
@@ -522,14 +605,14 @@ mod tests {
             (3, 1, 3, 99, '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', '2024-06-01T00:00:00.000Z');
         "#;
 
-        sqlx::raw_sql(schema).execute(&pool).await.expect("falha ao semear");
+        sqlx::raw_sql(schema)
+            .execute(&pool)
+            .await
+            .expect("falha ao semear");
         pool
     }
 
-    fn lookup_maps() -> (
-        HashMap<i32, Fabricante>,
-        HashMap<i32, Categoria>,
-    ) {
+    fn lookup_maps() -> (HashMap<i32, Fabricante>, HashMap<i32, Categoria>) {
         let fabricantes = HashMap::from([(
             1,
             Fabricante {
@@ -571,12 +654,11 @@ mod tests {
             estoque_json: Option<String>,
         }
 
-        let rows: Vec<Aliases> = sqlx::query_as(&format!(
-            "{MERCADORIAS_SELECT}WHERE deletedAt IS NULL"
-        ))
-        .fetch_all(pool)
-        .await
-        .expect("a projeção deve ser executável");
+        let rows: Vec<Aliases> =
+            sqlx::query_as(&format!("{MERCADORIAS_SELECT}WHERE deletedAt IS NULL"))
+                .fetch_all(pool)
+                .await
+                .expect("a projeção deve ser executável");
 
         let _ = rows[0].caracteristicas_json.as_ref();
 
@@ -592,12 +674,11 @@ mod tests {
 
     async fn fetch_mercadorias(pool: &sqlx::SqlitePool) -> Vec<Mercadoria> {
         let filter = MercadoriaFilter::default();
-        let rows: Vec<SQLiteMercadoria> =
-            build_mercadorias_query(&filter, false, false)
-                .build_query_as()
-                .fetch_all(pool)
-                .await
-                .expect("falha ao executar MERCADORIAS_SELECT");
+        let rows: Vec<SQLiteMercadoria> = build_mercadorias_query(&filter, false, false)
+            .build_query_as()
+            .fetch_all(pool)
+            .await
+            .expect("falha ao executar MERCADORIAS_SELECT");
 
         let (fabricantes, categorias) = lookup_maps();
         rows.into_iter()
@@ -785,8 +866,7 @@ mod tests {
     fn json_vazio_deserializa_como_array_vazio() {
         // `json_group_array` devolve a string `'[]'` quando a subquery não encontra
         // linhas; isso precisa virar `Some(vec![])`, não `None`.
-        let estoque =
-            parse_association_column::<Estoque>(Some("[]"), "estoqueJson").unwrap();
+        let estoque = parse_association_column::<Estoque>(Some("[]"), "estoqueJson").unwrap();
         assert!(estoque.unwrap().is_empty());
     }
 
@@ -883,9 +963,8 @@ mod tests {
 
     #[test]
     fn payload_do_relatorio_da_api_deserializa() {
-        let relatorio: MercadoriaReportResponse =
-            serde_json::from_str(api_online::RELATORIO_MERC)
-                .expect("GET /mercadorias/relatorio deve desserializar em MercadoriaReportResponse");
+        let relatorio: MercadoriaReportResponse = serde_json::from_str(api_online::RELATORIO_MERC)
+            .expect("GET /mercadorias/relatorio deve desserializar em MercadoriaReportResponse");
 
         assert_eq!(relatorio.estoque.len(), 1);
         assert_eq!(relatorio.estoque[0].estoque, 1);

@@ -5,36 +5,25 @@ import {
   SlidersHorizontal,
   Printer,
 } from "lucide-react";
-import {
-  Form,
-  Link,
-  useLoaderData,
-  useNavigate,
-  useSearchParams,
-} from "react-router";
+import { Form, Link, useLoaderData, useSearchParams } from "react-router";
 import { useMemo, RefObject } from "react";
 import { MercPageLoaderData } from "../MercadoriaPage";
 import AutoCompleteDropdown from "../../MercadoriaEdit/FormComponents/BASE-UI/AutoCompleteDropdown/AutoCompleteDropdown";
+import { formSignature } from "../mercFilterParams";
 
 export default function MercListForm({
   openReportModal,
   openDrawer,
-  resetFormKey,
-  formKey,
   submitForm,
   formRef,
-  caracteristicasRef,
+  cleanFilters,
 }: {
   openReportModal: () => void;
   openDrawer: () => void;
-  resetFormKey: () => void;
-  formKey: number;
   submitForm: (delay?: number) => void;
   formRef: RefObject<HTMLFormElement | null>;
-  caracteristicasRef: RefObject<any>;
+  cleanFilters: () => void;
 }) {
-  const navigate = useNavigate();
-
   const { fabricantes, usuario, isOfflineMode } =
     useLoaderData<MercPageLoaderData>();
 
@@ -52,35 +41,23 @@ export default function MercListForm({
     submitForm(delay);
   };
 
-  const handleCleanFilter = () => {
-    formRef.current?.reset();
-    resetFormKey();
-    caracteristicasRef.current = {};
-
-    // A ordenação (`sortBy`/`sortOrder`) é estado da tabela, não um filtro:
-    // limpando tudo, o próximo clique de cabeçalho voltaria a "do zero".
-    const params = new URLSearchParams();
-    for (const key of ["sortBy", "sortOrder"] as const) {
-      const value = searchParams.get(key);
-      if (value) params.set(key, value);
-    }
-
-    navigate(`?${params.toString()}`);
-  };
-
-  // Com só a ordenação na URL não há filtro a remover — o botão ficaria ativo
-  // sem efeito nenhum.
+  // Com só a ordenação/paginação na URL não há filtro a remover — o botão
+  // ficaria ativo sem efeito nenhum. A assinatura ignora essas chaves.
   const temFiltroAtivo = useMemo(
-    () =>
-      [...searchParams.keys()].some(
-        (key) => key !== "sortBy" && key !== "sortOrder",
-      ),
+    () => formSignature(searchParams) !== "",
     [searchParams],
   );
 
   const fabricanteItems = useMemo(() => {
     return fabricantes.map((fab) => ({ value: fab.id, label: fab.nome }));
   }, [fabricantes]);
+
+  // O dropdown é não-controlado: no remount (sync externo da URL) ele é
+  // semeado com a seleção atual; durante a digitação não há re-render da URL.
+  const defaultFabricante = useMemo(() => {
+    const fabricanteId = searchParams.get("fabricanteId");
+    return fabricanteItems.find((item) => String(item.value) === fabricanteId);
+  }, [fabricanteItems, searchParams]);
 
   return (
     <>
@@ -102,7 +79,7 @@ export default function MercListForm({
             className="absolute right-3 bottom-1.5 flex cursor-pointer items-center justify-center text-xs font-semibold text-gray-600 hover:text-blue-600 disabled:text-gray-300"
             onClick={(e) => {
               e.preventDefault();
-              handleCleanFilter();
+              cleanFilters();
             }}
             disabled={!temFiltroAtivo}
           >
@@ -133,7 +110,9 @@ export default function MercListForm({
                   type="search"
                   name="descricao"
                   id="descricao"
-                  defaultValue={searchParams.get("descricao")?.toString() || undefined}
+                  defaultValue={
+                    searchParams.get("descricao")?.toString() || undefined
+                  }
                   placeholder="Pesquisar por descrição..."
                   className="block h-fit w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 pl-10 text-lg text-gray-800 placeholder-gray-400 transition-all outline-none hover:border-gray-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:border-gray-400 disabled:bg-gray-200 disabled:opacity-70 data-readonly:bg-gray-50"
                 />
@@ -142,12 +121,12 @@ export default function MercListForm({
 
             <div className="w-full shrink-0 xl:w-64">
               <AutoCompleteDropdown
-                key={formKey}
                 items={fabricanteItems}
                 label="Fabricante"
                 name="fabricanteId"
+                defaultValue={defaultFabricante}
                 onValueChange={() => submitForm(0)}
-                placeholder={`Ex. ${fabricantes[0].nome}`}
+                placeholder={`Ex. ${fabricantes[0]?.nome ?? ""}`}
               />
             </div>
 

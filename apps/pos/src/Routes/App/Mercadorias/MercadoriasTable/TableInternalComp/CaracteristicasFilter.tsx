@@ -20,11 +20,130 @@ export type AttrFilter = {
   boolValue: "true" | "false" | "";
 };
 
+/** Converte o objeto `caracteristicas` da URL de volta para o modelo da UI. */
+function filtersFromCaracteristicas(
+  caracteristicas: Record<string, any> | undefined,
+  atributosById: Record<string, IAtributo>,
+): AttrFilter[] {
+  if (!caracteristicas) return [];
+
+  return Object.entries(caracteristicas).flatMap(
+    ([atributoId, condition], index) => {
+      const atributo = atributosById[atributoId];
+      if (!atributo || !condition || typeof condition !== "object") return [];
+
+      const base: AttrFilter = {
+        id: Date.now() + index,
+        atributoId: atributo.id,
+        type: atributo.tipo,
+        textValue: "",
+        textExact: false,
+        numMin: "",
+        numMax: "",
+        numLinked: true,
+        boolValue: "",
+      };
+
+      if (atributo.tipo === "boolean") {
+        if (typeof condition.eq !== "boolean") return [];
+        return [{ ...base, boolValue: condition.eq ? "true" : "false" }];
+      }
+
+      if (atributo.tipo === "text") {
+        if (condition.eq !== undefined && condition.eq !== null) {
+          return [
+            { ...base, textValue: String(condition.eq), textExact: true },
+          ];
+        }
+        if (condition.contains !== undefined && condition.contains !== null) {
+          return [{ ...base, textValue: String(condition.contains) }];
+        }
+        return [];
+      }
+
+      if (condition.eq !== undefined && condition.eq !== null) {
+        const value = String(condition.eq);
+        return [{ ...base, numMin: value, numMax: value, numLinked: true }];
+      }
+
+      if (condition.gte !== undefined || condition.lte !== undefined) {
+        return [
+          {
+            ...base,
+            numMin:
+              condition.gte !== undefined && condition.gte !== null
+                ? String(condition.gte)
+                : "",
+            numMax:
+              condition.lte !== undefined && condition.lte !== null
+                ? String(condition.lte)
+                : "",
+            numLinked: false,
+          },
+        ];
+      }
+
+      return [];
+    },
+  );
+}
+
+/** Estado da UI -> objeto enviado em `caracteristicas` na query. */
+function buildFilterObject(filters: AttrFilter[]): Record<string, any> {
+  const filterObject: Record<string, any> = {};
+
+  filters.forEach((f) => {
+    if (f.atributoId === null) return;
+
+    const key = String(f.atributoId);
+
+    if (f.type === "boolean") {
+      if (f.boolValue === "true") {
+        filterObject[key] = { eq: true };
+      } else if (f.boolValue === "false") {
+        filterObject[key] = { eq: false };
+      }
+    } else if (f.type === "text") {
+      if (!f.textValue) return;
+      if (f.textExact) {
+        filterObject[key] = { eq: f.textValue };
+      } else {
+        filterObject[key] = { contains: f.textValue };
+      }
+    } else if (f.type === "number") {
+      const minVal = f.numMin !== "" ? Number(f.numMin) : undefined;
+      const maxVal = f.numMax !== "" ? Number(f.numMax) : undefined;
+
+      if (f.numLinked) {
+        if (minVal !== undefined && !isNaN(minVal)) {
+          filterObject[f.atributoId] = { eq: minVal };
+        }
+      } else {
+        const conditions: any = {};
+        if (minVal !== undefined && !isNaN(minVal)) {
+          conditions.gte = minVal;
+        }
+        if (maxVal !== undefined && !isNaN(maxVal)) {
+          conditions.lte = maxVal;
+        }
+        if (Object.keys(conditions).length > 0) {
+          filterObject[f.atributoId] = conditions;
+        }
+      }
+    }
+  });
+
+  return filterObject;
+}
+
 export default function CaracteristicasFilter({
   atributos,
+  initialCaracteristicas,
   onChange,
 }: {
   atributos: IAtributo[];
+  /** Valores vindos da URL; o componente é remontado quando ela muda. */
+  initialCaracteristicas?: Record<string, any>;
   onChange: (filterObj: Record<string, any>) => void;
 }) {
   const atributosItems = useMemo(
@@ -41,15 +160,17 @@ export default function CaracteristicasFilter({
     [atributos],
   );
 
-  const [filters, setFilters] = useState<AttrFilter[]>([]);
-  // `filters` nasce vazio, então o objeto do primeiro efeito é `{}`. Começar
-  // a referência com o mesmo valor impede que a montagem dispare `onChange`:
-  // isso submetia o formulário ainda "cru" e apagava na hora os filtros
-  // vindos da URL (ex.: o `estoque<id>Positivo=on` vindo do link da tela de
-  // lojas). Ao desligar todos os filtros de caract., `lastFilterStr` já
-  // guardou o valor com conteúdo, então o `onChange({})` de limpeza continua
-  // disparando normalmente.
-  const lastFilterStr = useRef<string>(JSON.stringify({}));
+  const [filters, setFilters] = useState<AttrFilter[]>(() =>
+    filtersFromCaracteristicas(initialCaracteristicas, atributosById),
+  );
+  // Inicializar com o mesmo JSON que o efeito abaixo produz para o estado
+  // inicial impede que a montagem dispare `onChange`: isso submetia o
+  // formulário ainda "cru" e apagava os filtros vindos da URL. Ao desligar
+  // todos os filtros, o valor com conteúdo já está guardado e o `onChange({})`
+  // de limpeza continua disparando normalmente.
+  const lastFilterStr = useRef<string>(
+    JSON.stringify(buildFilterObject(filters)),
+  );
 
   const lastFilterRef = useRef<HTMLDivElement>(null);
 
@@ -135,49 +256,7 @@ export default function CaracteristicasFilter({
   };
 
   useEffect(() => {
-    const filterObject: Record<string, any> = {};
-
-    filters.forEach((f) => {
-      if (f.atributoId === null) return;
-
-      const key = String(f.atributoId);
-
-      if (f.type === "boolean") {
-        if (f.boolValue === "true") {
-          filterObject[key] = { eq: true };
-        } else if (f.boolValue === "false") {
-          filterObject[key] = { eq: false };
-        }
-      } else if (f.type === "text") {
-        if (!f.textValue) return;
-        if (f.textExact) {
-          filterObject[key] = { eq: f.textValue };
-        } else {
-          filterObject[key] = { contains: f.textValue };
-        }
-      } else if (f.type === "number") {
-        const minVal = f.numMin !== "" ? Number(f.numMin) : undefined;
-        const maxVal = f.numMax !== "" ? Number(f.numMax) : undefined;
-
-        if (f.numLinked) {
-          if (minVal !== undefined && !isNaN(minVal)) {
-            filterObject[f.atributoId] = { eq: minVal };
-          }
-        } else {
-          const conditions: any = {};
-          if (minVal !== undefined && !isNaN(minVal)) {
-            conditions.gte = minVal;
-          }
-          if (maxVal !== undefined && !isNaN(maxVal)) {
-            conditions.lte = maxVal;
-          }
-          if (Object.keys(conditions).length > 0) {
-            filterObject[f.atributoId] = conditions;
-          }
-        }
-      }
-    });
-
+    const filterObject = buildFilterObject(filters);
     const newStr = JSON.stringify(filterObject);
     if (lastFilterStr.current !== newStr) {
       lastFilterStr.current = newStr;
@@ -253,7 +332,11 @@ export default function CaracteristicasFilter({
                       { label: "Sim", value: "true" },
                       { label: "Não", value: "false" },
                     ]}
-                    value={f.boolValue === "" ? null : {value: f.boolValue, label: f.boolValue}}
+                    value={
+                      f.boolValue === ""
+                        ? null
+                        : { value: f.boolValue, label: f.boolValue }
+                    }
                     onValueChange={(val) =>
                       updateFilterValue(f.id, "boolValue", (val as any) || "")
                     }

@@ -43,9 +43,7 @@ export default function MercadoriaTile({
               <span className="text-sm font-bold text-gray-800">
                 ID: {mercadoria.id}
               </span>
-              <span
-                className="cursor-pointer text-xs font-medium text-gray-50"
-              >
+              <span className="cursor-pointer text-xs font-medium text-gray-50">
                 Key: #{mercadoria.key}
               </span>
             </div>
@@ -72,15 +70,15 @@ export default function MercadoriaTile({
           <span className="w-full rounded-md bg-gray-100 px-2 py-0.5 text-center text-sm font-bold text-gray-700">
             {mercadoria.id}
           </span>
-          <span className="mt-1 text-[11px] font-semibold tracking-wider text-gray-400 uppercase hover:text-blue-500 cursor-pointer"
-          onClick={(e) =>
-                  setSearchParams((searchParams) =>{
-                    e.stopPropagation();
-                    searchParams.set("key", mercadoria.key.toString())
-                    return searchParams
-                  }
-                  )
-                }
+          <span
+            className="mt-1 cursor-pointer text-[11px] font-semibold tracking-wider text-gray-400 uppercase hover:text-blue-500"
+            onClick={(e) =>
+              setSearchParams((searchParams) => {
+                e.stopPropagation();
+                searchParams.set("key", mercadoria.key.toString());
+                return searchParams;
+              })
+            }
           >
             #{mercadoria.key}
           </span>
