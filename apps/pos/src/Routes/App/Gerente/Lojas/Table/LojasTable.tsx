@@ -19,7 +19,7 @@ export default function LojasTable({
   setSelectedLojaId: (id: number | string | null) => void;
 }) {
   const lojaExtraDataFetcher = useFetcher<typeof getDataLoader>();
-  const { lojas } = useLoaderData<typeof loader>();
+  const { lojas, isOfflineMode } = useLoaderData<typeof loader>();
 
   const currentLoja = useMemo(
     () => lojas.find((lj) => lj.id === selectedLojaId),
@@ -57,9 +57,11 @@ export default function LojasTable({
         )}
         {deleteLojaModal && currentLoja && (
           <DeleteLojaModal
-            onClose={() => {
+            onClose={(success: boolean) => {
               setDeleteLojaModal(null);
+              if (success) {
               setSelectedLojaId(null);
+              }
             }}
             loja={currentLoja}
           />
@@ -85,6 +87,7 @@ export default function LojasTable({
             <CreateButton
               className="size-8"
               onClick={() => setCreateLojaOpen(true)}
+              disabled={isOfflineMode}
             />
           </div>
           <div className="min-h-0 flex-1 p-3">

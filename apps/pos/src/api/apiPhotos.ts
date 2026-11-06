@@ -28,7 +28,6 @@ export async function getMercImage({
   return img;
 }
 export async function getMercImageBulk(imageRequest: BulkPhotoRequest) {
-  console.log(imageRequest)
   const img_paths = await invoke<{id: number, path: string}[]>("get_merc_img_bulk", {
     requests: imageRequest,
   });

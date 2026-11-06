@@ -10,8 +10,10 @@ const LojasDataRoute: RouteObject[] = [
     loader: getDataLoader,
   },
 ];
+
 export async function getDataLoader({ request }: LoaderFunctionArgs) {
-  // await timeout(2000);
+  // await timeout(1000);
+  try {
   const url = new URL(request.url);
   const searchParams = url.searchParams;
 
@@ -54,6 +56,9 @@ export async function getDataLoader({ request }: LoaderFunctionArgs) {
     mercadoriasPrincipais,
     lojaEstoqueTotal: lojaEstoqueTotal.count,
   };
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 export default LojasDataRoute;

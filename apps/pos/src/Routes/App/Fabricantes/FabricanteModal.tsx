@@ -32,7 +32,9 @@ export default function FabricanteModal({
     if (actionData) {
       toaster.toast({
         title: `${toastTitle} Fabricante`,
-        message: actionData.response,
+        message: actionData.ok
+          ? `Fabricante ${mode === "edit" ? "Editado" : "Criado"} com sucesso`
+          : `Erro ao ${mode === "edit" ? "editar" : "criar"} fabricante`,
         type: actionData.ok ? "success" : "error",
       });
       if (actionData.ok) onClose();

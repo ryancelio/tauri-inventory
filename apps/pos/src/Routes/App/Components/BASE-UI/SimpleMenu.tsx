@@ -19,6 +19,7 @@ export interface SimpleMenuProps {
   side?: "top" | "bottom" | "left" | "right";
   sideOffset?: number;
   alignOffset?: number;
+  disabled?: boolean;
 }
 
 export default function SimpleMenu({
@@ -28,10 +29,11 @@ export default function SimpleMenu({
   side = "bottom",
   sideOffset = 6,
   alignOffset = -4,
+  disabled = false,
 }: PropsWithChildren<SimpleMenuProps>) {
   return (
     <Menu.Root>
-      <Menu.Trigger>{children}</Menu.Trigger>
+      <Menu.Trigger disabled={disabled} >{children}</Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner
           side={side}

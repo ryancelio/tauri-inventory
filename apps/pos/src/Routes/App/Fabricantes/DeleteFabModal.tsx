@@ -20,7 +20,6 @@ export default function DeleteFabModal({
   const [fabMercCount, setFabMercCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  // Novos estados para a lógica de exclusão
   const [selectedNewFab, _] = useState("");
   const [cooldown, setCooldown] = useState(5);
   const [showCascadeConfirm, setShowCascadeConfirm] = useState(false);

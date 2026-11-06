@@ -1,4 +1,4 @@
-import { ILoja } from "@tauri-inventory/types";
+import { ApiListResponse, ILoja, IMercadoria } from "@tauri-inventory/types";
 import {
   Boxes,
   Calendar,
@@ -17,8 +17,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { getDataLoader } from "../../../../Routers/AppRoutes/Gerente/Lojas/LojasDataRoute";
 import { motion } from "motion/react";
-import { Link } from "react-router";
+import { Link, useLoaderData } from "react-router";
 import SimpleMenu from "../../../Components/BASE-UI/SimpleMenu";
+import { loader } from "../LojasPage";
 
 export default function InternalData({
   loja,
@@ -28,14 +29,14 @@ export default function InternalData({
   onDelete,
 }: {
   loja: ILoja | undefined;
-    onEdit: (loja: ILoja | null) => void;
-    onDelete: (loja: ILoja) => void;
+  onEdit: (loja: ILoja | null) => void;
+  onDelete: (loja: ILoja) => void;
   isFetching: boolean;
   lojaData: Awaited<ReturnType<typeof getDataLoader>> | undefined;
   }) {
 
 
-  if (isFetching || !lojaData) {
+  if (isFetching) {
     return (
       <div className="flex size-full flex-col overflow-y-auto">
         <div className="shrink-0 border-b border-slate-200 px-5 py-4">
@@ -59,6 +60,18 @@ export default function InternalData({
     );
   }
 
+  if (!lojaData) {
+    return (
+      <div className="grid place-items-center size-full">
+        <div className="">
+          <h1>
+          Erro ao carregar os dados da loja.
+          </h1>
+        </div>
+      </div>
+    )
+  }
+
   if (!loja) {
     return null;
   }
@@ -72,33 +85,40 @@ export default function InternalData({
 
   return (
     <>
+      <div className="custom-scrollbar flex h-full flex-col overflow-y-auto">
+        <StoreHeader loja={loja} onEdit={onEdit} onDelete={onDelete} />
 
-    <div className="custom-scrollbar flex h-full flex-col overflow-y-auto">
-      <StoreHeader loja={loja} onEdit={onEdit} onDelete={onDelete}/>
-
-      <div className="flex flex-1 flex-col gap-5 p-5">
-        <StatsPanel
-          ativos={funcionariosAtivos.length}
-          inativos={funcionariosInativos.length}
-          mercadorias={mercadoriasPrincipais.count}
-          unidades={lojaEstoqueTotal}
-        />
-
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-          <FuncionariosCard
-            funcionariosAtivos={funcionariosAtivos}
-            totalInativos={funcionariosInativos.length}
+        <div className="flex flex-1 flex-col gap-5 p-5">
+          <StatsPanel
+            ativos={funcionariosAtivos.length}
+            inativos={funcionariosInativos.length}
+            mercadorias={mercadoriasPrincipais.count}
+            unidades={lojaEstoqueTotal}
           />
-          <MercadoriasCard loja={loja} data={mercadoriasPrincipais} />
+
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+            <FuncionariosCard
+              funcionariosAtivos={funcionariosAtivos}
+              totalInativos={funcionariosInativos.length}
+            />
+            <MercadoriasCard loja={loja} data={mercadoriasPrincipais} />
+          </div>
         </div>
       </div>
-      </div>
     </>
-
   );
 }
 
-function StoreHeader({ loja, onEdit,onDelete }: { loja: ILoja, onEdit: (loja: ILoja) => void, onDelete: (loja: ILoja) => void; }) {
+function StoreHeader({
+  loja,
+  onEdit,
+  onDelete,
+}: {
+  loja: ILoja;
+  onEdit: (loja: ILoja) => void;
+  onDelete: (loja: ILoja) => void;
+}) {
+  const { isOfflineMode } = useLoaderData<typeof loader>();
   const formatCNPJ = (cnpj: string) =>
     cnpj.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
 
@@ -141,6 +161,7 @@ function StoreHeader({ loja, onEdit,onDelete }: { loja: ILoja, onEdit: (loja: IL
         </div>
         <div className="">
           <SimpleMenu
+            disabled={isOfflineMode}
             menuItems={[
               {
                 items: [
@@ -167,14 +188,14 @@ function StoreHeader({ loja, onEdit,onDelete }: { loja: ILoja, onEdit: (loja: IL
             ]}
           >
             <div
-              className="grid size-8 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-300"
+              className={`grid size-8 place-items-center rounded-lg text-slate-400 transition-colors focus-visible:ring-1 focus-visible:ring-slate-300 focus-visible:outline-none ${!isOfflineMode && "hover:bg-slate-100 hover:text-slate-700"}`}
             >
               <EllipsisVertical size={18} />
             </div>
           </SimpleMenu>
         </div>
       </div>
-      </div>
+    </div>
   );
 }
 
@@ -376,26 +397,26 @@ function MercadoriasCard({
   data,
 }: {
   loja: ILoja;
-  data: Awaited<ReturnType<typeof getDataLoader>>["mercadoriasPrincipais"];
-}) {
+  data: ApiListResponse<IMercadoria> | undefined;
+  }) {
   return (
     <CardShell
       icon={Package}
       title="Mercadorias em estoque"
       delay={0.08}
       badge={
-        <span className="text-xs font-medium text-slate-500">{data.count}</span>
+        <span className="text-xs font-medium text-slate-500">{data?.count}</span>
       }
       footer={
         <div className="flex items-center justify-between">
           <p className="text-xs text-slate-500">
             Exibindo{" "}
             <span className="font-medium text-slate-700 tabular-nums">
-              {data.data.length}
+              {data?.data.length}
             </span>{" "}
             de{" "}
             <span className="font-medium text-slate-700 tabular-nums">
-              {data.count}
+              {data?.count}
             </span>
           </p>
           <Link
@@ -408,7 +429,7 @@ function MercadoriasCard({
         </div>
       }
     >
-      {data.data.length > 0 ? (
+      {data?.data.length && data.data.length > 0 ? (
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-slate-50/90 backdrop-blur">
             <tr className="border-b border-slate-200">
@@ -424,7 +445,7 @@ function MercadoriasCard({
             </tr>
           </thead>
           <tbody>
-            {data.data.map((merc, index) => {
+            {data?.data.map((merc, index) => {
               const estoqueNaLoja =
                 merc.estoque.find((est) => est.loja.id === loja.id)?.estoque ||
                 0;

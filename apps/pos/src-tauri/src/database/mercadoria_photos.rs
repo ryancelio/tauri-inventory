@@ -326,8 +326,8 @@ pub async fn create_cached_image(
     let mut img_cache_folder = app
         .path()
         .app_cache_dir()
-        .map_err(|_| {
-            // log_to_default(&app, &format!("Erro ao abrir arquivo de cache: {:?}", e));
+        .map_err(|e| {
+            eprintln!("Erro ao abrir arquivo de cache: {:?}", e);
             RustApiError::from_str("Erro interno.")
         })?
         .join("images");
@@ -339,12 +339,12 @@ pub async fn create_cached_image(
     // log_to_default(&app, &format!("Creating cache file at: {:?}", file_path)).await;
 
     fs::create_dir_all(&img_cache_folder).map_err(|e| {
-        log_to_default(&app, &format!("Failed to create dir: {:?}", e));
+        eprintln!("Failed to create dir: {:?}", e);
         RustApiError::from_str("Erro interno.")
     })?;
 
     fs::write(&file_path, &image_bytes).map_err(|e| {
-        log_to_default(&app, &format!("Failed to write file: {:?}", e));
+        eprintln!("Failed to write file: {:?}", e);
         RustApiError::from_str("Erro interno.")
     })?;
     Ok(file_path.to_string_lossy().to_string())

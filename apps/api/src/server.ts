@@ -16,9 +16,7 @@ import mercPhotosRouter from "./routes/MercPhotos";
 import path from "path";
 import logsRouter from "./routes/Logs";
 import MercadoriaModel from "./models/Mercadoria";
-import { Sequelize } from "sequelize-typescript";
 import lojasRouter from "./routes/Loja";
-import { getLojaEstoqueTotal } from "./controllers/Loja";
 
 const app = express();
 

@@ -89,9 +89,9 @@ export function AuditLogList({
   );
 
   return (
-    <div className="mx-auto flex h-full max-w-4xl flex-col px-5 py-5">
+    <div className="mx-auto flex h-full flex-col px-5 py-5">
       <header className="shrink-0 border-b border-slate-200 pb-4">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 px-2">
           <div className="min-w-0">
             <motion.h1
               key={title}
