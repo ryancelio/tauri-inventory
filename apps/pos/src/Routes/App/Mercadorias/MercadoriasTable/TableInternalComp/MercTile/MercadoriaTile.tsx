@@ -10,6 +10,8 @@ import MercExtraInfo from "./MercExtraInfo";
 import { Link, useSearchParams } from "react-router";
 import { Pencil, ChevronDown, Package } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion"; // <-- Import adicionado
+import { Menu } from "@tauri-apps/api/menu";
+import { LogicalPosition } from "@tauri-apps/api/dpi";
 
 export default function MercadoriaTile({
   mercadoria,
@@ -27,7 +29,26 @@ export default function MercadoriaTile({
   const [_, setSearchParams] = useSearchParams();
 
   return (
-    <div className="group flex shrink-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:border-blue-200 hover:shadow-md">
+    <div className="group flex shrink-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:border-blue-200 hover:shadow-md"
+      onContextMenu={async (e) => {
+        e.preventDefault();
+        const menu = await Menu.new({
+          items: [
+            {
+              id: "edit",
+              text: "Editar",
+              action: () => console.log("edit")
+            },
+            {
+              id: "delete",
+              text: "Deletar",
+              action: () => console.log("delete")
+            },
+          ]
+        });
+        await menu.popup(new LogicalPosition(e.clientX, e.clientY));
+      }}
+    >
       {/* Header Row */}
       <div
         className="relative z-10 flex cursor-pointer flex-col gap-2 bg-white p-4 select-none lg:grid lg:grid-cols-12 lg:items-center lg:gap-4"
@@ -76,6 +97,7 @@ export default function MercadoriaTile({
               setSearchParams((searchParams) => {
                 e.stopPropagation();
                 searchParams.set("key", mercadoria.key.toString());
+                searchParams.delete("page");
                 return searchParams;
               })
             }
