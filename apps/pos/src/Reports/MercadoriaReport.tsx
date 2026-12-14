@@ -20,7 +20,7 @@ import {
   PrintingStatus,
   printPdf,
 } from "../backend/backendHelper";
-import { CheckCircle, Download, Printer, XCircle } from "lucide-react";
+import { CheckCircle, Clock, Download, Printer, XCircle } from "lucide-react";
 import SimpleSelect from "../Routes/App/Components/SimpleSelect";
 import { Item } from "../Routes/App/Mercadorias/MercadoriaEdit/FormComponents/BASE-UI/AutoCompleteDropdown/AutoCompleteDropdown";
 import FullscreenModalWrapper from "../Routes/App/SharedComponents/FullscreenModal";
@@ -427,10 +427,15 @@ export function MercadoriaReport({
             <div className="flex h-10 shadow-sm">
               <button
                 onClick={handlePrint}
-                disabled={isLoading}
-                className="flex items-center gap-2 rounded-l-lg bg-cmblue px-4 py-2 text-sm font-medium text-white transition-all hover:brightness-110 active:brightness-90 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isLoading || mercadoriaList?.count === 0}
+                className="flex items-center gap-2 rounded-l-lg bg-cmblue px-4 py-2 text-sm font-medium text-white transition-all not-diasbled:hover:brightness-110 not-disabled:active:brightness-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {printingStatus === "Cancelled" ? (
+                {mercadoriaList?.count === 0 ? (
+                  <>
+                    <XCircle />
+                    <span>Sem mercadorias p imprimir</span>
+                  </>
+                ) : printingStatus === "Cancelled" ? (
                   <>
                     <XCircle />
                     <span>Erro ao imprimir</span>
@@ -438,6 +443,14 @@ export function MercadoriaReport({
                 ) : printingStatus === "Completed" ? (
                   <>
                     <CheckCircle /> <span>Impresso!</span>
+                  </>
+                ) : printingStatus === "Pending" ? (
+                  <>
+                    <Clock /> <span>Aguardando...</span>
+                  </>
+                ) : printingStatus === "Printing" ? (
+                  <>
+                    <Clock /> <span>Imprimindo...</span>
                   </>
                 ) : (
                   <>
@@ -453,7 +466,8 @@ export function MercadoriaReport({
               <button
                 onClick={handleDownload}
                 ref={focusRef}
-                className="flex items-center gap-2 rounded-r-lg bg-cmred px-4 py-2 text-sm font-medium text-white transition-all hover:brightness-110 active:brightness-90"
+                disabled={mercadoriaList?.count === 0}
+                className="flex items-center gap-2 rounded-r-lg bg-cmred px-4 py-2 text-sm font-medium text-white transition-all not-disabled:hover:brightness-110 active:brightness-90 disabled:brightness-75"
               >
                 <Download size={18} />
                 <span>Baixar</span>
