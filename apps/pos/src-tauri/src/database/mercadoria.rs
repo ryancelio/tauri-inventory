@@ -151,7 +151,7 @@ pub async fn get_mercadoria_by_key(
 
     let is_offline_mode = app_state.is_offline_mode.load(Ordering::Relaxed);
 
-    if (is_offline_mode) {
+    if is_offline_mode {
         return offline_get_merc_by_key(key, state).await;
     }
 

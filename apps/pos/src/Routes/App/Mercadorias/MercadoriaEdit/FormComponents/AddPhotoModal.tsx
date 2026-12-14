@@ -190,7 +190,7 @@ export function SimpleAddPhotoModal({
 
   return (
     <FullscreenModalWrapper handleClose={onClose} closeButton>
-      <div className="z-60 mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-xl bg-slate-50 p-4 pt-6">
+      <div className="flex w-full flex-col gap-4 rounded-xl bg-slate-50 p-6">
         <div className="">
           <h1 className="text-xl font-bold">Adicionar foto</h1>
           <p className="pl-1 text-gray-700">{mercadoria.descricao}</p>

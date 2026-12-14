@@ -23,6 +23,16 @@ pub struct MercadoriaPhotoListing {
     pub id: i32,
     pub url: String,
 }
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MercadoriaPhoto {
+    pub id: i32,
+    pub url: String,
+    pub mercadoria_id: i32,
+    pub created_at: String,
+    pub updated_at: String,
+    pub deleted_at: String,
+}
 
 async fn create_photo_multpart(mut form: Form, files: Vec<String>) -> Result<Form, RustApiError> {
     for path in files {
@@ -355,7 +365,7 @@ pub async fn delete_merc_photo(
     id: i32,
     app: AppHandle,
     state: tauri::State<'_, crate::AppState>,
-) -> Result<ApiResponse, RustApiError> {
+) -> Result<MercadoriaPhoto, RustApiError> {
     let token = get_token(&state)?;
     let api_url = get_api_url(&app)?;
 
@@ -367,9 +377,31 @@ pub async fn delete_merc_photo(
 
     let response = try_connection(request, identifier, &state, &app).await?;
 
-    let body = get_body(&app, response, identifier).await?;
+    let body: MercadoriaPhoto = get_body(&app, response, identifier).await?;
+
+    delete_cached_photo(body.url.clone(), &app);
 
     Ok(body)
+}
+
+pub fn delete_cached_photo(file_url: String, app: &AppHandle) {
+    match app.path().app_cache_dir() {
+        Ok(mut img_cache_folder) => {
+            img_cache_folder.push("images");
+            let full_img_path = img_cache_folder.join(&file_url);
+            let thumb_img_path = img_cache_folder.join("thumb").join(&file_url);
+
+            if let Err(error) = fs::remove_file(full_img_path) {
+                eprintln!("Erro deletando imagem do cache: {:?}", error);
+            }
+            if let Err(error) = fs::remove_file(thumb_img_path) {
+                eprintln!("Erro deletando imagem thumb do cache: {:?}", error);
+            }
+        }
+        Err(err) => {
+            eprintln!("Erro ao abrir pasta de cache: {:?}", err);
+        }
+    }
 }
 
 #[tauri::command]

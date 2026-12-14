@@ -1,4 +1,4 @@
-use std::{collections::HashMap, io::ErrorKind::NotFound};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Error::RowNotFound, QueryBuilder};

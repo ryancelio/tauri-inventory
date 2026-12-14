@@ -1,5 +1,5 @@
 import { NextFunction, Request, response, Response } from "express";
-import { IMercadoriaPhotos } from "@tauri-inventory/types";
+import { ApiResponse, IMercadoriaPhotos } from "@tauri-inventory/types";
 import sharp from "sharp";
 import path from "path";
 import fs from "fs/promises";
@@ -193,7 +193,7 @@ export async function getKeyPhotoList(
 
 export async function deleteMercPhoto(
   req: Request,
-  res: Response,
+  res: Response<ApiResponse | IMercadoriaPhotos>,
   next: NextFunction,
 ) {
   try {
@@ -207,7 +207,16 @@ export async function deleteMercPhoto(
 
     await photoInfo.destroy();
 
-    res.status(200).json({ response: "Imagem apagada com sucesso." });
+    const photo: IMercadoriaPhotos = {
+      id: photoInfo.id,
+      url: photoInfo.url,
+      mercadoriaId: photoInfo.mercadoriaId,
+      createdAt: photoInfo.createdAt,
+      updatedAt: photoInfo.updatedAt,
+      deletedAt: photoInfo.deletedAt,
+    }
+
+    res.status(200).json(photo);
   } catch (e) {
     console.error(e);
     res.status(500).json({ response: "Erro interno no servidor." });

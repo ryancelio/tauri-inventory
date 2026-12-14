@@ -76,14 +76,18 @@ export default function ImageCarousel({
   useEffect(() => {
     if (!fetcher.data) return;
 
-    toaster.toast({
-      title: "Deletar Foto",
-      message: fetcher.data.response,
-      type: fetcher.data.ok ? "success" : "error",
-    });
-
     if (fetcher.data.ok) {
+
+    toaster.success({
+      title: "Deletar Foto",
+      message: "Foto Deletada com sucesso",
+    });
       setSafeIndexOnDelete();
+    } else {
+    toaster.error({
+      title: "Deletar Foto",
+      message: "Falha ao deletar a foto",
+    });
     }
   }, [fetcher.data, toaster]);
 
