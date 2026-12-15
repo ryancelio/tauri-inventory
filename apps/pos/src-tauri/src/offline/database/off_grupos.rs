@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::{
-    database::grupo::{Grupo},
-    offline::database::{get_db_pool, off_categorias::SQLiteCategoria},
+    database::grupo::Grupo,
+    offline::database::{get_db_pool, off_categorias::SQLiteCategoria, offline_db_err},
     AppState, RustApiError,
 };
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -19,39 +19,18 @@ pub struct SQLiteGrupo {
 }
 
 pub async fn offline_get_grupos(state: &State<'_, AppState>) -> Result<Vec<Grupo>, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state)?;
 
-    let grupos: Vec<SQLiteGrupo> =
-        match sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
-            .fetch_all(&pool)
-            .await
-        {
-            Ok(val) => val,
-            Err(e) => {
-                return Err(RustApiError {
-                    code: 500,
-                    message: crate::ApiResponse {
-                        response: format!("Erro ao executar a consulta no modo offline: {}", e),
-                    },
-                })
-            }
-        };
+    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
+        .fetch_all(&pool)
+        .await
+        .map_err(offline_db_err)?;
 
     let categorias: Vec<SQLiteCategoria> =
-        match sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS NULL")
+        sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS NULL")
             .fetch_all(&pool)
             .await
-        {
-            Ok(val) => val,
-            Err(e) => {
-                return Err(RustApiError {
-                    code: 500,
-                    message: crate::ApiResponse {
-                        response: format!("Erro ao executar a consulta no modo offline: {}", e),
-                    },
-                })
-            }
-        };
+            .map_err(offline_db_err)?;
 
     let mut categorias_por_grupo: HashMap<i32, Vec<SQLiteCategoria>> = HashMap::new();
 

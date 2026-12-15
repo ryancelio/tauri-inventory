@@ -17,6 +17,17 @@ pub mod off_lojas;
 pub mod off_mercadorias;
 pub mod off_users;
 
+/// Erro padrão para falhas de consulta no banco local.
+/// Evita repetir o mesmo `RustApiError` em cada `fetch` dos módulos `off_*`.
+pub fn offline_db_err(err: impl std::fmt::Display) -> RustApiError {
+    RustApiError {
+        code: 500,
+        message: ApiResponse {
+            response: format!("Erro ao executar a consulta no modo offline: {err}"),
+        },
+    }
+}
+
 pub fn get_db_pool(
     state: &tauri::State<'_, AppState>,
 ) -> Result<sqlx::Pool<sqlx::Sqlite>, RustApiError> {

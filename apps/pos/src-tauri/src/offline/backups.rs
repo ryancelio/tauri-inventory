@@ -4,11 +4,8 @@ use chrono::{DateTime, Utc};
 use tauri::{AppHandle, State};
 
 use crate::{
-    config::{
-        api_url::get_api_url,
-        local_db_path::{get_last_backup_date, get_local_db_path, set_backup_date},
-    },
-    database::{get_token, try_connection},
+    config::local_db_path::{get_last_backup_date, get_local_db_path, set_backup_date},
+    database::{try_connection, ApiCtx},
     log::log_to_default,
     ApiResponse, AppState, RustApiError,
 };
@@ -47,15 +44,14 @@ pub async fn get_latest_backup(
     state: State<'_, AppState>,
 ) -> Result<ApiResponse, RustApiError> {
     let db_file_path = get_local_db_path(&app).await?;
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
+    let ctx = ApiCtx::new(&app, &state)?;
 
     let request = state
         .http_client
-        .get(format!("{api_url}/backup/download/full"))
-        .bearer_auth(token);
+        .get(ctx.url("/backup/download/full"))
+        .bearer_auth(ctx.token);
 
-    let identifier = &String::from("get_latest_backup");
+    let identifier = "get_latest_backup";
     let response: tauri_plugin_http::reqwest::Response =
         try_connection(request, identifier, &state, &app).await?;
 

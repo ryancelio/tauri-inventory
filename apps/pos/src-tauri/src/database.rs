@@ -22,46 +22,70 @@ pub struct ApiListResponse<T> {
     pub count: i32,
 }
 
-pub fn get_token(state: &State<'_, AppState>) -> Result<String, RustApiError> {
-    let token = match state.jws_token.lock().unwrap().clone() {
-        Some(val) => val,
-        None => {
-            return Err(RustApiError {
-                code: 403,
-                message: ApiResponse {
-                    response: "Usuario não autenticado".to_string(),
-                },
-            })
-        }
-    };
-    Ok(token)
+/// Shared context for online API commands (resolved base URL + bearer token).
+/// Keeps command signatures small and avoids repeating the same two lookups.
+pub struct ApiCtx {
+    pub api_url: String,
+    pub token: String,
 }
 
-// pub async fn get_response<T>(
-//     http_client: &Client,
-//     token: Option<String>,
-//     app: &AppHandle,
-//     body: Option<T>,
-// ) -> Result<Response, RustApiError> {
+impl ApiCtx {
+    pub fn new(app: &AppHandle, state: &State<'_, AppState>) -> Result<Self, RustApiError> {
+        Ok(Self {
+            api_url: crate::config::api_url::get_api_url(app)?,
+            token: get_token(state)?,
+        })
+    }
 
-// }
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{}", self.api_url, path)
+    }
+}
+
+pub fn is_offline(state: &State<'_, AppState>) -> bool {
+    state
+        .is_offline_mode
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Guard for commands that mutate data and are not supported offline.
+pub fn require_online(state: &State<'_, AppState>) -> Result<(), RustApiError> {
+    if is_offline(state) {
+        return Err(RustApiError {
+            code: 400,
+            message: ApiResponse {
+                response: "Não é possivel alterar dados em modo offline.".to_string(),
+            },
+        });
+    }
+    Ok(())
+}
+
+pub fn get_token(state: &State<'_, AppState>) -> Result<String, RustApiError> {
+    match state.jws_token.lock().unwrap().clone() {
+        Some(val) => Ok(val),
+        None => Err(RustApiError {
+            code: 403,
+            message: ApiResponse {
+                response: "Usuario não autenticado".to_string(),
+            },
+        }),
+    }
+}
 
 pub async fn try_connection(
     request: RequestBuilder,
-    identifier: &String,
+    identifier: &str,
     state: &State<'_, AppState>,
     app: &AppHandle,
 ) -> Result<Response, RustApiError> {
-    let res = match request.send().await {
+    match request.send().await {
         Ok(val) => Ok(val),
         Err(e) => {
-            let _ = log_to_default(
-                app,
-                &format!("[{identifier}]: API connection error: {}", e.to_string()),
-            )
-            .await;
+            let _ =
+                log_to_default(app, &format!("[{identifier}]: API connection error: {}", e)).await;
 
-            health_check(&state, &app).await;
+            health_check(state, app).await;
 
             Err(RustApiError {
                 code: 503,
@@ -70,38 +94,32 @@ pub async fn try_connection(
                 },
             })
         }
-    };
-    res
+    }
 }
 
 pub async fn get_body<T: DeserializeOwned>(
     app: &AppHandle,
     response: Response,
-    identifier: &String,
+    identifier: &str,
 ) -> Result<T, RustApiError> {
     if response.status().is_success() {
-        let val: T = match response.json().await {
-            Ok(val) => val,
+        match response.json().await {
+            Ok(val) => Ok(val),
             Err(e) => {
                 let _ = log_to_default(
-                    &app,
-                    &format!(
-                        "[{identifier}]: Erro processing response data: {}.",
-                        e.to_string()
-                    ),
+                    app,
+                    &format!("[{identifier}]: Erro processing response data: {}.", e),
                 )
                 .await;
 
-                return Err(RustApiError {
+                Err(RustApiError {
                     code: 500,
                     message: ApiResponse {
                         response: "Erro Interno. Entre em contato com um administrador".to_string(),
                     },
-                });
+                })
             }
-        };
-
-        Ok(val)
+        }
     } else {
         let status = response.status();
 
@@ -110,11 +128,8 @@ pub async fn get_body<T: DeserializeOwned>(
             Ok(body) => body,
             Err(e) => {
                 let _ = log_to_default(
-                    &app,
-                    &format!(
-                        "[{identifier}] Failed to decode error body: {}",
-                        e.to_string()
-                    ),
+                    app,
+                    &format!("[{identifier}] Failed to decode error body: {}", e),
                 )
                 .await;
                 ApiResponse {
@@ -128,4 +143,15 @@ pub async fn get_body<T: DeserializeOwned>(
             message: error_body,
         })
     }
+}
+
+/// Executes a prepared request using the standard connection/error handling.
+pub async fn request_json<T: DeserializeOwned>(
+    request: RequestBuilder,
+    identifier: &str,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<T, RustApiError> {
+    let response = try_connection(request, identifier, state, app).await?;
+    get_body(app, response, identifier).await
 }

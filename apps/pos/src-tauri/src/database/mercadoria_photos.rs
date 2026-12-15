@@ -1,7 +1,6 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::Ordering,
 };
 
 use bytes::Bytes;
@@ -11,8 +10,7 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_http::reqwest::multipart::{Form, Part};
 
 use crate::{
-    config::api_url::get_api_url,
-    database::{get_body, get_token, try_connection},
+    database::{is_offline, request_json, try_connection, ApiCtx},
     log::log_to_default,
     ApiResponse, AppState, RustApiError,
 };
@@ -34,7 +32,7 @@ pub struct MercadoriaPhoto {
     pub deleted_at: String,
 }
 
-async fn create_photo_multpart(mut form: Form, files: Vec<String>) -> Result<Form, RustApiError> {
+async fn create_photo_multipart(mut form: Form, files: Vec<String>) -> Result<Form, RustApiError> {
     for path in files {
         let filename = Path::new(&path)
             .file_name()
@@ -63,125 +61,73 @@ async fn create_photo_multpart(mut form: Form, files: Vec<String>) -> Result<For
 #[tauri::command]
 pub async fn upload_merc_photo(
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: State<'_, AppState>,
     files: Vec<String>,
     id: i32,
 ) -> Result<ApiResponse, RustApiError> {
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
-    let mut form = Form::new();
-
-    form = create_photo_multpart(form, files).await?;
+    let ctx = ApiCtx::new(&app, &state)?;
+    let form = create_photo_multipart(Form::new(), files).await?;
 
     let request = state
         .http_client
-        .post(format!("{}/photos/mercadorias/{}", api_url, id.to_string()))
-        .bearer_auth(token)
+        .post(ctx.url(&format!("/photos/mercadorias/{id}")))
+        .bearer_auth(ctx.token)
         .multipart(form);
-
-    let identifier = &String::from("upload_merc_photo");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body: ApiResponse = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "upload_merc_photo", &state, &app).await
 }
 
 #[tauri::command]
 pub async fn upload_key_photo(
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: State<'_, AppState>,
     files: Vec<String>,
     merc_key: i32,
 ) -> Result<ApiResponse, RustApiError> {
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
-    let mut form = Form::new();
-
-    form = create_photo_multpart(form, files).await?;
+    let ctx = ApiCtx::new(&app, &state)?;
+    let form = create_photo_multipart(Form::new(), files).await?;
 
     let request = state
         .http_client
-        .post(format!(
-            "{}/photos/mercadorias/key/{}",
-            api_url,
-            merc_key.to_string()
-        ))
-        .bearer_auth(token)
+        .post(ctx.url(&format!("/photos/mercadorias/key/{merc_key}")))
+        .bearer_auth(ctx.token)
         .multipart(form);
-
-    let identifier = &String::from("upload_merc_photo");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body: ApiResponse = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "upload_key_photo", &state, &app).await
 }
 
 #[tauri::command]
 pub async fn get_merc_photos(
     mercadoria_id: i32,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: State<'_, AppState>,
 ) -> Result<Vec<MercadoriaPhotoListing>, RustApiError> {
-    {
-        let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-        if is_offline_mode {
-            let res: Vec<MercadoriaPhotoListing> = vec![];
-            return Ok(res);
-        }
+    if is_offline(&state) {
+        return Ok(vec![]);
     }
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
 
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!(
-            "{api_url}/photos/mercadorias/{}",
-            mercadoria_id.to_string()
-        ))
-        .bearer_auth(token);
-    let identifier = &String::from("get_merc_photos");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .get(ctx.url(&format!("/photos/mercadorias/{mercadoria_id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_merc_photos", &state, &app).await
 }
 
 #[tauri::command]
 pub async fn get_key_photos(
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: State<'_, AppState>,
     mercadoria_key: i32,
 ) -> Result<Vec<MercadoriaPhotoListing>, RustApiError> {
-    {
-        let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-        if is_offline_mode {
-            let res: Vec<MercadoriaPhotoListing> = vec![];
-            return Ok(res);
-        }
+    if is_offline(&state) {
+        return Ok(vec![]);
     }
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
 
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!(
-            "{api_url}/photos/mercadorias/key/{}",
-            mercadoria_key.to_string()
-        ))
-        .bearer_auth(token);
-    let identifier = &String::from("get_merc_photos");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .get(ctx.url(&format!("/photos/mercadorias/key/{mercadoria_key}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_key_photos", &state, &app).await
 }
 
 #[tauri::command]
@@ -191,57 +137,54 @@ pub async fn get_merc_images(
     base_url: String,
     app: AppHandle,
     state: State<'_, AppState>,
-    // state: AppState,
 ) -> Result<String, RustApiError> {
     let image_path = get_cached_image_path(&filename, is_thumb, &app).await?;
 
     if image_path.exists() {
         return Ok(image_path.to_string_lossy().to_string());
-    } else {
-        let api_url = get_api_url(&app)?;
-        let token = get_token(&state)?;
-
-        let mut request_url = format!("{}/{}/", api_url, base_url);
-
-        if is_thumb {
-            request_url = format!("{request_url}thumb/")
-        }
-        request_url = format!("{request_url}/{filename}");
-
-        let request = state
-            .http_client
-            .get(request_url.clone())
-            .bearer_auth(token);
-
-        let identifier = String::from("get_merc_images");
-        let response = try_connection(request, &identifier, &state, &app).await?;
-
-        if let Some(ct) = response.headers().get("content-type") {
-            let ct_str = ct.to_str().unwrap_or("");
-            // log_to_default(&app, &format!("Content-Type: {}", ct_str)).await;
-            if !ct_str.starts_with("image/") {
-                log_to_default(
-                    &app,
-                    &format!("Requested URL: {request_url}, API returned a non image response."),
-                )
-                .await;
-                return Err(RustApiError::from_str(
-                    "Erro interno ao receber imagem, entre em contato com um administrador.",
-                ));
-            }
-        } else {
-            log_to_default(&app, "No content-type header").await;
-        }
-        let image = response
-            .bytes()
-            .await
-            .map_err(|_| RustApiError::from_str("Erro interno."))?;
-
-        // log_to_default(&app, &format!("Got {} bytes, saving to cache", image.len())).await;
-        let new_image_path = create_cached_image(&filename, image.clone(), is_thumb, &app).await?;
-        return Ok(new_image_path);
     }
+
+    let ctx = ApiCtx::new(&app, &state)?;
+    let mut request_url = ctx.url(&format!("/{base_url}/"));
+    if is_thumb {
+        request_url = format!("{request_url}thumb/");
+    }
+    request_url = format!("{request_url}/{filename}");
+
+    let request = state
+        .http_client
+        .get(request_url.clone())
+        .bearer_auth(ctx.token);
+
+    let identifier = "get_merc_images";
+    let response = try_connection(request, identifier, &state, &app).await?;
+
+    if let Some(ct) = response.headers().get("content-type") {
+        let ct_str = ct.to_str().unwrap_or("");
+        // log_to_default(&app, &format!("Content-Type: {}", ct_str)).await;
+        if !ct_str.starts_with("image/") {
+            log_to_default(
+                &app,
+                &format!("Requested URL: {request_url}, API returned a non image response."),
+            )
+            .await;
+            return Err(RustApiError::from_str(
+                "Erro interno ao receber imagem, entre em contato com um administrador.",
+            ));
+        }
+    } else {
+        log_to_default(&app, "No content-type header").await;
+    }
+    let image = response
+        .bytes()
+        .await
+        .map_err(|_| RustApiError::from_str("Erro interno."))?;
+
+    // log_to_default(&app, &format!("Got {} bytes, saving to cache", image.len())).await;
+    let new_image_path = create_cached_image(&filename, image.clone(), is_thumb, &app).await?;
+    Ok(new_image_path)
 }
+
 #[derive(Deserialize, Serialize)]
 pub struct BulkPhotoRequest {
     pub items: Vec<MercadoriaPhotoListing>,
@@ -364,20 +307,15 @@ pub async fn create_cached_image(
 pub async fn delete_merc_photo(
     id: i32,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: State<'_, AppState>,
 ) -> Result<MercadoriaPhoto, RustApiError> {
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/photos/mercadorias/{id}"))
-        .bearer_auth(token);
-    let identifier = &String::from("delete_merc_photo");
+        .delete(ctx.url(&format!("/photos/mercadorias/{id}")))
+        .bearer_auth(ctx.token);
 
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body: MercadoriaPhoto = get_body(&app, response, identifier).await?;
+    let body: MercadoriaPhoto = request_json(request, "delete_merc_photo", &state, &app).await?;
 
     delete_cached_photo(body.url.clone(), &app);
 
@@ -408,20 +346,12 @@ pub fn delete_cached_photo(file_url: String, app: &AppHandle) {
 pub async fn delete_key_photo(
     id: i32,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: State<'_, AppState>,
 ) -> Result<ApiResponse, RustApiError> {
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/photos/mercadorias/key/{id}"))
-        .bearer_auth(token);
-    let identifier = &String::from("delete_merc_photo");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/photos/mercadorias/key/{id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "delete_key_photo", &state, &app).await
 }

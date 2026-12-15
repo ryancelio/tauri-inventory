@@ -20,6 +20,7 @@ use crate::{
         off_categorias::{offline_get_categorias, offline_get_single_categoria},
         off_fabricantes::{offline_get_fabricantes, offline_get_single_fabricante},
         off_filters::{build_mercadorias_query, MERCADORIAS_SELECT},
+        offline_db_err,
     },
     ApiResponse, AppState, RustApiError,
 };
@@ -158,12 +159,7 @@ pub async fn offline_get_mercadorias(
 
     let query = builder.build_query_as::<SQLiteMercadoria>();
 
-    let mercadorias = query.fetch_all(&pool).await.map_err(|e| RustApiError {
-        code: 500,
-        message: ApiResponse {
-            response: format!("Erro ao executar a consulta no modo offline: {}", e),
-        },
-    })?;
+    let mercadorias = query.fetch_all(&pool).await.map_err(offline_db_err)?;
 
     let categorias = offline_get_categorias(&state).await?;
     let fabricantes = offline_get_fabricantes(&state, None).await?;
@@ -178,21 +174,11 @@ pub async fn offline_get_mercadorias(
         .filter_map(|m| m.into_mercadoria(&fabricantes_por_id, &categorias_por_id))
         .collect();
 
-    let count: i32 = match build_mercadorias_query(&filter, true, false)
+    let count: i32 = build_mercadorias_query(&filter, true, false)
         .build_query_scalar()
         .fetch_one(&pool)
         .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline: {}", err),
-                },
-            })
-        }
-    };
+        .map_err(offline_db_err)?;
 
     Ok(ApiListResponse {
         data: mercadorias,
@@ -217,21 +203,11 @@ pub async fn offline_get_single_mercadoria(
     };
 
     let mercadoria: SQLiteMercadoria =
-        match sqlx::query_as(&format!("{MERCADORIAS_SELECT}WHERE id = ?{deleted_clause}"))
+        sqlx::query_as(&format!("{MERCADORIAS_SELECT}WHERE id = ?{deleted_clause}"))
             .bind(id)
             .fetch_one(&pool)
             .await
-        {
-            Ok(val) => val,
-            Err(err) => {
-                return Err(RustApiError {
-                    code: 500,
-                    message: ApiResponse {
-                        response: format!("Erro ao executar a consulta no modo offline: {}", err),
-                    },
-                })
-            }
-        };
+            .map_err(offline_db_err)?;
 
     let fabricante = offline_get_single_fabricante(mercadoria.fabricante_id, state).await?;
     let categoria = offline_get_single_categoria(mercadoria.categoria_id, state).await?;
@@ -379,12 +355,7 @@ pub async fn offline_get_mercadoria_report(
 
     let query = builder.build_query_as::<SQLiteMercadoria>();
 
-    let mercadorias = query.fetch_all(&pool).await.map_err(|e| RustApiError {
-        code: 500,
-        message: ApiResponse {
-            response: format!("Erro ao executar a consulta no modo offline: {}", e),
-        },
-    })?;
+    let mercadorias = query.fetch_all(&pool).await.map_err(offline_db_err)?;
 
     let fabricantes = offline_get_fabricantes(&state, None).await?;
 
@@ -396,21 +367,11 @@ pub async fn offline_get_mercadoria_report(
         .filter_map(|m| m.into_report(&fabricantes_por_id))
         .collect();
 
-    let count: i32 = match build_mercadorias_query(&filter, true, false)
+    let count: i32 = build_mercadorias_query(&filter, true, false)
         .build_query_scalar()
         .fetch_one(&pool)
         .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline: {}", err),
-                },
-            })
-        }
-    };
+        .map_err(offline_db_err)?;
 
     Ok(ApiListResponse {
         data: mercadorias,

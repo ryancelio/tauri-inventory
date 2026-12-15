@@ -3,11 +3,8 @@ use std::collections::HashMap;
 use tauri::State;
 
 use crate::{
-    database::{
-        categoria::Categoria,
-        grupo::{GrupoDB},
-    },
-    offline::database::{get_db_pool, off_grupos::SQLiteGrupo},
+    database::{categoria::Categoria, grupo::GrupoDB},
+    offline::database::{get_db_pool, off_grupos::SQLiteGrupo, offline_db_err},
     AppState, RustApiError,
 };
 
@@ -24,39 +21,18 @@ pub struct SQLiteCategoria {
 pub async fn offline_get_categorias(
     state: &State<'_, AppState>,
 ) -> Result<Vec<Categoria>, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state)?;
 
     let categorias: Vec<SQLiteCategoria> =
-        match sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS null")
+        sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS null")
             .fetch_all(&pool)
             .await
-        {
-            Ok(val) => val,
-            Err(e) => {
-                return Err(RustApiError {
-                    code: 500,
-                    message: crate::ApiResponse {
-                        response: format!("Erro ao executar a consulta no modo offline: {}", e),
-                    },
-                })
-            }
-        };
+            .map_err(offline_db_err)?;
 
-    let grupos: Vec<SQLiteGrupo> =
-        match sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
-            .fetch_all(&pool)
-            .await
-        {
-            Ok(val) => val,
-            Err(e) => {
-                return Err(RustApiError {
-                    code: 500,
-                    message: crate::ApiResponse {
-                        response: format!("Erro ao executar a consulta no modo offline: {}", e),
-                    },
-                })
-            }
-        };
+    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
+        .fetch_all(&pool)
+        .await
+        .map_err(offline_db_err)?;
 
     let grupos_por_id: HashMap<i32, GrupoDB> =
         grupos.into_iter().map(|g| (g.id, g.into())).collect();
@@ -69,7 +45,7 @@ pub async fn offline_get_categorias(
             Some(Categoria {
                 id: c.id,
                 nome: c.nome,
-                grupo: grupo,
+                grupo,
                 created_at: c.created_at,
                 updated_at: c.updated_at,
             })
@@ -85,37 +61,17 @@ pub async fn offline_get_single_categoria(
 ) -> Result<Categoria, RustApiError> {
     let pool = get_db_pool(state)?;
 
-    let categoria: SQLiteCategoria = match sqlx::query_as("SELECT * FROM categoria WHERE id = ?")
+    let categoria: SQLiteCategoria = sqlx::query_as("SELECT * FROM categoria WHERE id = ?")
         .bind(id)
         .fetch_one(&pool)
         .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            return Err(RustApiError {
-                code: 500,
-                message: crate::ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline: {}", err),
-                },
-            })
-        }
-    };
+        .map_err(offline_db_err)?;
 
-    let grupo: SQLiteGrupo = match sqlx::query_as("SELECT * FROM grupos WHERE id = ?")
+    let grupo: SQLiteGrupo = sqlx::query_as("SELECT * FROM grupos WHERE id = ?")
         .bind(categoria.grupo_id)
         .fetch_one(&pool)
         .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            return Err(RustApiError {
-                code: 500,
-                message: crate::ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline: {}", err),
-                },
-            })
-        }
-    };
+        .map_err(offline_db_err)?;
 
     Ok(Categoria {
         id: categoria.id,

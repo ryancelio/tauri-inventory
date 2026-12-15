@@ -1,16 +1,12 @@
-use std::sync::atomic::Ordering;
-
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
-use crate::config::api_url::get_api_url;
-use crate::database::{get_body, get_token, try_connection};
+use crate::database::{is_offline, request_json, ApiCtx};
 use crate::offline::database::off_atributos::{offline_get_atributos, SQLiteAtributo};
 use crate::{ApiResponse, AppState, RustApiError};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "lowercase")]
-
 pub enum AtributoTipo {
     Text,
     Number,
@@ -46,7 +42,7 @@ impl TryFrom<SQLiteAtributo> for Atributo {
         Ok(Self {
             id: value.id,
             nome: value.nome,
-            tipo: tipo,
+            tipo,
             created_at: value.created_at,
             updated_at: value.updated_at,
         })
@@ -55,7 +51,6 @@ impl TryFrom<SQLiteAtributo> for Atributo {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-
 pub struct AtributoDBSent {
     id: Option<i32>,
     nome: String,
@@ -67,26 +62,16 @@ pub async fn get_atributos(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Vec<Atributo>, RustApiError> {
-    {
-        let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-        if is_offline_mode {
-            return offline_get_atributos(state).await;
-        }
+    if is_offline(&state) {
+        return offline_get_atributos(&state).await;
     }
 
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!("{api_url}/atributos"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("get_atributos");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .get(ctx.url("/atributos"))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_atributos", &state, &app).await
 }
 
 #[tauri::command]
@@ -95,20 +80,13 @@ pub async fn create_atributo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .post(format!("{api_url}/atributos"))
+        .post(ctx.url("/atributos"))
         .json(&atributo)
-        .bearer_auth(token);
-
-    let identifier = &String::from("create_atributos");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .bearer_auth(ctx.token);
+    request_json(request, "create_atributo", &state, &app).await
 }
 
 #[tauri::command]
@@ -118,20 +96,13 @@ pub async fn update_atributo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .put(format!("{api_url}/atributos/{id}"))
+        .put(ctx.url(&format!("/atributos/{id}")))
         .json(&atributo)
-        .bearer_auth(token);
-
-    let identifier = &String::from("update_atributos");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .bearer_auth(ctx.token);
+    request_json(request, "update_atributo", &state, &app).await
 }
 
 #[tauri::command]
@@ -140,17 +111,10 @@ pub async fn delete_atributo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/atributos/{id}"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("delete_atributos");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/atributos/{id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "delete_atributo", &state, &app).await
 }

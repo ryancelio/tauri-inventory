@@ -9,6 +9,7 @@ use crate::{
     offline::database::{
         get_db_pool,
         off_users::{SQLiteLoggedUser, USUARIOS_SELECT},
+        offline_db_err,
     },
     ApiResponse, AppState, RustApiError,
 };
@@ -123,22 +124,12 @@ fn apply_log_filters<'args>(
 pub async fn usuarios_por_id(
     pool: &sqlx::Pool<sqlx::Sqlite>,
 ) -> Result<HashMap<i32, LoggedUser>, RustApiError> {
-    let usuarios: Vec<SQLiteLoggedUser> = match sqlx::query_as(&format!(
+    let usuarios: Vec<SQLiteLoggedUser> = sqlx::query_as(&format!(
         "{USUARIOS_SELECT}WHERE usuarios.deletedAt IS NULL"
     ))
     .fetch_all(pool)
     .await
-    {
-        Ok(val) => val,
-        Err(e) => {
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline: {}", e),
-                },
-            })
-        }
-    };
+    .map_err(offline_db_err)?;
 
     Ok(usuarios
         .into_iter()
@@ -179,12 +170,7 @@ async fn query_audit_logs(
         .build_query_as()
         .fetch_all(&pool)
         .await
-        .map_err(|e| RustApiError {
-            code: 500,
-            message: ApiResponse {
-                response: format!("Erro ao executar a consulta no modo offline: {}", e),
-            },
-        })?;
+        .map_err(offline_db_err)?;
 
     let mut count_builder = QueryBuilder::new("SELECT COUNT(*) FROM AuditLog");
     apply_log_filters(&mut count_builder, target, user_id, action, level);
@@ -193,12 +179,7 @@ async fn query_audit_logs(
         .build_query_scalar()
         .fetch_one(&pool)
         .await
-        .map_err(|e| RustApiError {
-            code: 500,
-            message: ApiResponse {
-                response: format!("Erro ao executar a consulta no modo offline: {}", e),
-            },
-        })?;
+        .map_err(offline_db_err)?;
 
     let data = logs
         .into_iter()
@@ -209,17 +190,17 @@ async fn query_audit_logs(
 }
 
 pub async fn offline_get_all_audit_logs(
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
     page: &'_ str,
     user_id: Option<i32>,
     action: Option<&'_ str>,
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
-    query_audit_logs(&state, page, None, user_id, action, level).await
+    query_audit_logs(state, page, None, user_id, action, level).await
 }
 
 pub async fn offline_get_mercadoria_logs(
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
     page: &'_ str,
     merc_id: i32,
     user_id: Option<i32>,
@@ -227,7 +208,7 @@ pub async fn offline_get_mercadoria_logs(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     query_audit_logs(
-        &state,
+        state,
         page,
         Some(("MERCADORIA", merc_id)),
         user_id,
@@ -238,7 +219,7 @@ pub async fn offline_get_mercadoria_logs(
 }
 
 pub async fn offline_get_usuario_logs(
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
     page: &'_ str,
     user_id_target: i32,
     user_id: Option<i32>,
@@ -246,7 +227,7 @@ pub async fn offline_get_usuario_logs(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     query_audit_logs(
-        &state,
+        state,
         page,
         Some(("USUARIO", user_id_target)),
         user_id,
@@ -257,7 +238,7 @@ pub async fn offline_get_usuario_logs(
 }
 
 pub async fn offline_get_fabricante_logs(
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
     page: &'_ str,
     fabricante_id: i32,
     user_id: Option<i32>,
@@ -265,7 +246,7 @@ pub async fn offline_get_fabricante_logs(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     query_audit_logs(
-        &state,
+        state,
         page,
         Some(("FABRICANTE", fabricante_id)),
         user_id,
@@ -275,20 +256,12 @@ pub async fn offline_get_fabricante_logs(
     .await
 }
 pub async fn offline_get_loja_logs(
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
     page: &'_ str,
     loja_id: i32,
     user_id: Option<i32>,
     action: Option<&'_ str>,
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
-    query_audit_logs(
-        &state,
-        page,
-        Some(("LOJA", loja_id)),
-        user_id,
-        action,
-        level,
-    )
-    .await
+    query_audit_logs(state, page, Some(("LOJA", loja_id)), user_id, action, level).await
 }

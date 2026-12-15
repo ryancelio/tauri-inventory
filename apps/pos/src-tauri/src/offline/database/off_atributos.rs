@@ -12,27 +12,18 @@ pub struct SQLiteAtributo {
 }
 
 pub async fn offline_get_atributos(
-    state: tauri::State<'_, AppState>,
+    state: &tauri::State<'_, AppState>,
 ) -> Result<Vec<Atributo>, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state)?;
 
-    let atributos: Vec<SQLiteAtributo> = match sqlx::query_as(
-        "SELECT * FROM atributos WHERE deletedAt IS NULL",
-    )
-    .fetch_all(&pool)
-    .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            println!("Erro ao listar atributos offline: {err}");
-            return Err(RustApiError {
-                code: 500,
-                message: crate::ApiResponse {
-                    response: format!("Erro ao executar a consulta no modo offline."),
-                },
-            });
-        }
-    };
+    let atributos: Vec<SQLiteAtributo> =
+        sqlx::query_as("SELECT * FROM atributos WHERE deletedAt IS NULL")
+            .fetch_all(&pool)
+            .await
+            .map_err(|err| {
+                println!("Erro ao listar atributos offline: {err}");
+                RustApiError::from_str("Erro ao executar a consulta no modo offline.")
+            })?;
 
     atributos.into_iter().map(|at| at.try_into()).collect()
 }

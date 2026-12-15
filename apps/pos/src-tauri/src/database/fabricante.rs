@@ -1,11 +1,8 @@
-use std::sync::atomic::Ordering;
-
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
-use crate::config::api_url::get_api_url;
 use crate::database::mercadoria::types::MercReportFabricante;
-use crate::database::{get_body, get_token, try_connection};
+use crate::database::{is_offline, request_json, ApiCtx};
 use crate::offline::database::off_fabricantes::{offline_get_fabricantes, SQLiteFabricante};
 use crate::{ApiResponse, AppState, RustApiError};
 
@@ -42,28 +39,18 @@ pub async fn get_fabricantes(
     app: AppHandle,
     get_deleted: Option<bool>,
 ) -> Result<Vec<Fabricante>, RustApiError> {
-    {
-        let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-        if is_offline_mode {
-            return offline_get_fabricantes(&state, get_deleted).await;
-        }
+    if is_offline(&state) {
+        return offline_get_fabricantes(&state, get_deleted).await;
     }
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
 
-    let mut url = format!("{api_url}/fabricantes");
-
+    let ctx = ApiCtx::new(&app, &state)?;
+    let mut url = ctx.url("/fabricantes");
     if let Some(get_deleted) = get_deleted {
-        url = format!("{url}?all={get_deleted}")
+        url = format!("{url}?all={get_deleted}");
     }
 
-    let request = state.http_client.get(url).bearer_auth(token);
-
-    let identifier = &String::from("get_fabricantes");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    let request = state.http_client.get(url).bearer_auth(ctx.token);
+    request_json(request, "get_fabricantes", &state, &app).await
 }
 
 #[tauri::command]
@@ -72,27 +59,17 @@ pub async fn get_fabricante_mercadoria_count(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<i32, RustApiError> {
-    {
-        let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-        if is_offline_mode {
-            return Ok(0);
-            // return offline_get_fabricantes(&state).await;
-        }
+    if is_offline(&state) {
+        return Ok(0);
+        // return offline_get_fabricantes(&state).await;
     }
 
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!("{api_url}/fabricantes/{id}/mercadorias/count"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("get_fabricante_mercadoria_count");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .get(ctx.url(&format!("/fabricantes/{id}/mercadorias/count")))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_fabricante_mercadoria_count", &state, &app).await
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -106,21 +83,13 @@ pub async fn criar_fabricante(
     fabricante: FabricantePayload,
     app: AppHandle,
 ) -> Result<Fabricante, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .post(format!("{api_url}/fabricantes"))
-        .bearer_auth(token)
+        .post(ctx.url("/fabricantes"))
+        .bearer_auth(ctx.token)
         .json(&fabricante);
-
-    let identifier = &String::from("criar_fabricante");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "criar_fabricante", &state, &app).await
 }
 
 #[derive(Serialize, Deserialize)]
@@ -136,21 +105,13 @@ pub async fn editar_fabricante(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .put(format!("{api_url}/fabricantes/{id}"))
-        .bearer_auth(token)
+        .put(ctx.url(&format!("/fabricantes/{id}")))
+        .bearer_auth(ctx.token)
         .json(&fabricante);
-
-    let identifier = &String::from("editar_fabricante");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "editar_fabricante", &state, &app).await
 }
 
 #[tauri::command]
@@ -159,20 +120,12 @@ pub async fn deletar_fabricante(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/fabricantes/{id}"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("deletar_fabricante");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/fabricantes/{id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "deletar_fabricante", &state, &app).await
 }
 
 #[tauri::command]
@@ -182,23 +135,12 @@ pub async fn reassign_fabricante(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!(
-            "{api_url}/fabricantes/{old_fab_id}/reassign/{new_fab_id}"
-        ))
-        .bearer_auth(token);
-
-    let identifier = &String::from("reassign_fabricante");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body: ApiResponse = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/fabricantes/{old_fab_id}/reassign/{new_fab_id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "reassign_fabricante", &state, &app).await
 }
 
 #[tauri::command]
@@ -207,19 +149,10 @@ pub async fn cascade_delete_fab(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/fabricantes/{fab_id}/cascade"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("reassign_fabricante");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body: ApiResponse = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/fabricantes/{fab_id}/cascade")))
+        .bearer_auth(ctx.token);
+    request_json(request, "cascade_delete_fab", &state, &app).await
 }

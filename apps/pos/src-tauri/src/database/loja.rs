@@ -1,11 +1,8 @@
-use std::sync::atomic::Ordering;
-
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::{
-    config::api_url::get_api_url,
-    database::{get_body, get_token, try_connection},
+    database::{is_offline, request_json, require_online, ApiCtx},
     offline::database::off_lojas::offline_get_lojas,
     AppState, RustApiError,
 };
@@ -28,27 +25,16 @@ pub async fn get_lojas(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<Loja>, RustApiError> {
-    let is_offline = state.is_offline_mode.load(Ordering::Relaxed);
-
-    if is_offline {
+    if is_offline(&state) {
         return offline_get_lojas(&state).await;
     }
 
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!("{api_url}/lojas"))
-        .bearer_auth(token);
-
-    let identifier = String::from("get_lojas");
-
-    let response = try_connection(request, &identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, &identifier).await?;
-
-    Ok(body)
+        .get(ctx.url("/lojas"))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_lojas", &state, &app).await
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -62,26 +48,16 @@ pub async fn get_loja_estoque_total(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<LojaEstoqueTotal, RustApiError> {
-    let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-    if is_offline_mode {
+    if is_offline(&state) {
         return Ok(LojaEstoqueTotal { count: 0 });
     }
 
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!("{api_url}/lojas/{loja_id}/estoque"))
-        .bearer_auth(token);
-
-    let identifier = String::from("get_loja_estoque_total");
-
-    let response = try_connection(request, &identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, &identifier).await?;
-
-    Ok(body)
+        .get(ctx.url(&format!("/lojas/{loja_id}/estoque")))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_loja_estoque_total", &state, &app).await
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,32 +73,15 @@ pub async fn create_loja(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Loja, RustApiError> {
-    let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-    if is_offline_mode {
-        return Err(RustApiError {
-            code: 400,
-            message: crate::ApiResponse {
-                response: "Não é possivel alterar dados em modo offline.".to_string(),
-            },
-        });
-    }
+    require_online(&state)?;
 
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .post(format!("{api_url}/lojas/"))
-        .bearer_auth(token)
+        .post(ctx.url("/lojas/"))
+        .bearer_auth(ctx.token)
         .json(&create_loja_payload);
-
-    let identifier = String::from("create_loja");
-
-    let response = try_connection(request, &identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, &identifier).await?;
-
-    Ok(body)
+    request_json(request, "create_loja", &state, &app).await
 }
 
 #[tauri::command]
@@ -132,62 +91,29 @@ pub async fn edit_loja(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Loja, RustApiError> {
-    let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-    if is_offline_mode {
-        return Err(RustApiError {
-            code: 400,
-            message: crate::ApiResponse {
-                response: "Não é possivel alterar dados em modo offline.".to_string(),
-            },
-        });
-    }
+    require_online(&state)?;
 
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .put(format!("{api_url}/lojas/{loja_id}"))
-        .bearer_auth(token)
+        .put(ctx.url(&format!("/lojas/{loja_id}")))
+        .bearer_auth(ctx.token)
         .json(&edit_loja_payload);
-
-    let identifier = String::from("edit_loja");
-
-    let response = try_connection(request, &identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, &identifier).await?;
-
-    Ok(body)
+    request_json(request, "edit_loja", &state, &app).await
 }
+
 #[tauri::command]
 pub async fn delete_loja(
     loja_id: i32,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Loja, RustApiError> {
-    let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-    if is_offline_mode {
-        return Err(RustApiError {
-            code: 400,
-            message: crate::ApiResponse {
-                response: "Não é possivel alterar dados em modo offline.".to_string(),
-            },
-        });
-    }
+    require_online(&state)?;
 
-    let token = get_token(&state)?;
-    let api_url = get_api_url(&app)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/lojas/{loja_id}"))
-        .bearer_auth(token);
-
-    let identifier = String::from("delete_loja");
-
-    let response = try_connection(request, &identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, &identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/lojas/{loja_id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "delete_loja", &state, &app).await
 }

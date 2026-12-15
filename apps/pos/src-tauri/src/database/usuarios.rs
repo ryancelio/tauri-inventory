@@ -1,11 +1,9 @@
-use std::sync::atomic::Ordering;
-
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::config::api_url::get_api_url;
 use crate::database::loja::Loja;
-use crate::database::{get_body, get_token, try_connection};
+use crate::database::{is_offline, request_json, ApiCtx};
 use crate::offline::database::off_users::{
     offline_get_usuarios, offline_login, SQLiteLoggedUser, SQLiteUsuarioListing,
 };
@@ -131,33 +129,22 @@ pub async fn get_usuarios(
     get_deleted: Option<bool>,
     filter: Option<UsuarioListFilter>,
 ) -> Result<Vec<UsuarioListing>, RustApiError> {
-    if state.is_offline_mode.load(Ordering::Relaxed) {
+    if is_offline(&state) {
         return offline_get_usuarios(&state, get_deleted, filter).await;
     }
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
 
-    let mut url = format!("{api_url}/usuarios/");
-
+    let ctx = ApiCtx::new(&app, &state)?;
+    let mut url = ctx.url("/usuarios/");
     if let Some(get_deleted) = get_deleted {
-        url = format!("{url}?all={}", get_deleted.to_string())
+        url = format!("{url}?all={get_deleted}");
     }
 
-    println!("Filtro: {:#?}", &filter);
-
-    let mut request = state.http_client.get(url).bearer_auth(token);
-
+    let mut request = state.http_client.get(url).bearer_auth(ctx.token);
     if let Some(fltr) = filter {
         request = request.json(&fltr);
     }
 
-    let identifier = &String::from("get_usuarios");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "get_usuarios", &state, &app).await
 }
 
 /// Payload de criação enviado para a API.
@@ -182,22 +169,13 @@ pub async fn criar_usuario(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .post(format!("{api_url}/usuarios"))
-        .bearer_auth(token)
+        .post(ctx.url("/usuarios"))
+        .bearer_auth(ctx.token)
         .json(&payload);
-
-    let identifier = &String::from("criar_usuario");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "criar_usuario", &state, &app).await
 }
 
 #[tauri::command]
@@ -206,21 +184,12 @@ pub async fn desativar_usuario(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/usuarios/{usuario_id}"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("desativar_usuariou");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/usuarios/{usuario_id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "desativar_usuario", &state, &app).await
 }
 
 /*
@@ -253,23 +222,17 @@ pub async fn update_usuario(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
-    println!("{:?}", &usuario);
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .put(format!("{api_url}/usuarios/{id}"))
-        .bearer_auth(token)
+        .put(ctx.url(&format!("/usuarios/{id}")))
+        .bearer_auth(ctx.token)
         .json(&usuario);
 
-    let identifier = &String::from("editar_usuario");
+    let body = request_json(request, "update_usuario", &state, &app).await?;
 
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body = get_body(&app, response, identifier).await?;
-
+    // Se o próprio usuário logado foi alterado, a sessão local precisa ser
+    // renovada (login novamente com os dados atualizados).
     let token_lock = state.user_data.lock().unwrap().clone();
     if let Some(usuario) = token_lock {
         if usuario.id == id {
@@ -284,12 +247,10 @@ pub async fn update_usuario(
 pub async fn login(
     usuario: String,
     senha: String,
-    state: tauri::State<'_, AppState>,
+    state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<LoggedUser, RustApiError> {
-    let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-
-    if is_offline_mode {
+    if is_offline(&state) {
         let user = offline_login(usuario, senha, &state).await?;
 
         let mut user_lock = state.user_data.lock().unwrap();
@@ -298,21 +259,15 @@ pub async fn login(
         return Ok(user);
     }
 
+    // Login não tem bearer token: só precisa da URL base.
     let api_url = get_api_url(&app)?;
-    let payload = LoginPayload {
-        usuario: usuario,
-        senha: senha,
-    };
-
+    let payload = LoginPayload { usuario, senha };
     let request = state
         .http_client
         .post(format!("{api_url}/login"))
         .json(&payload);
-    let identifier = &String::from("login");
 
-    let response = try_connection(request, identifier, &state, &app).await?;
-
-    let body: LoginResponse = get_body(&app, response, identifier).await?;
+    let body: LoginResponse = request_json(request, "login", &state, &app).await?;
 
     let mut token_lock = state.jws_token.lock().unwrap();
     *token_lock = Some(body.token);
@@ -338,9 +293,5 @@ pub fn logout(state: State<'_, AppState>) {
 
 #[tauri::command]
 pub fn get_user_data(state: State<'_, AppState>) -> Option<LoggedUser> {
-    let user = state.user_data.lock().unwrap().clone();
-    match user {
-        Some(val) => return Some(val),
-        None => return None,
-    }
+    state.user_data.lock().unwrap().clone()
 }

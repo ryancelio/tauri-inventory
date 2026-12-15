@@ -1,10 +1,7 @@
-use std::sync::atomic::Ordering;
-
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
-use crate::config::api_url::get_api_url;
-use crate::database::{get_body, get_token, try_connection};
+use crate::database::{is_offline, request_json, ApiCtx};
 use crate::offline::database::off_categorias::SQLiteCategoria;
 use crate::offline::database::off_grupos::{offline_get_grupos, SQLiteGrupo};
 use crate::{ApiResponse, AppState, RustApiError};
@@ -70,27 +67,15 @@ pub async fn get_grupos(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Vec<Grupo>, RustApiError> {
-    {
-        let is_offline_mode = state.is_offline_mode.load(Ordering::Relaxed);
-
-        if is_offline_mode {
-            return offline_get_grupos(&state).await;
-        }
+    if is_offline(&state) {
+        return offline_get_grupos(&state).await;
     }
-    let api_url = get_api_url(&app)?;
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .get(format!("{api_url}/grupos"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("get_grupos");
-
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body::<Vec<Grupo>>(&app, response, identifier).await?;
-
-    Ok(body)
+        .get(ctx.url("/grupos"))
+        .bearer_auth(ctx.token);
+    request_json(request, "get_grupos", &state, &app).await
 }
 
 #[tauri::command]
@@ -99,21 +84,13 @@ pub async fn create_grupo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .post(format!("{api_url}/grupos"))
-        .bearer_auth(token)
+        .post(ctx.url("/grupos"))
+        .bearer_auth(ctx.token)
         .json(&grupo);
-
-    let identifier = &String::from("create_grupo");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "create_grupo", &state, &app).await
 }
 
 #[tauri::command]
@@ -123,21 +100,13 @@ pub async fn update_grupo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .put(format!("{api_url}/grupos/{id}"))
-        .bearer_auth(token)
+        .put(ctx.url(&format!("/grupos/{id}")))
+        .bearer_auth(ctx.token)
         .json(&grupo);
-
-    let identifier = &String::from("update_grupo");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+    request_json(request, "update_grupo", &state, &app).await
 }
 
 #[tauri::command]
@@ -146,18 +115,10 @@ pub async fn delete_grupo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let api_url = get_api_url(&app)?;
-
-    let token = get_token(&state)?;
-
+    let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
-        .delete(format!("{api_url}/grupos/{id}"))
-        .bearer_auth(token);
-
-    let identifier = &String::from("delete_grupo");
-    let response = try_connection(request, identifier, &state, &app).await?;
-    let body = get_body(&app, response, identifier).await?;
-
-    Ok(body)
+        .delete(ctx.url(&format!("/grupos/{id}")))
+        .bearer_auth(ctx.token);
+    request_json(request, "delete_grupo", &state, &app).await
 }
