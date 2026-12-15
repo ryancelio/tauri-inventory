@@ -83,7 +83,7 @@ pub async fn criar_fabricante(
     fabricante: FabricantePayload,
     app: AppHandle,
 ) -> Result<Fabricante, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .post(ctx.url("/fabricantes"))
@@ -105,7 +105,7 @@ pub async fn editar_fabricante(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .put(ctx.url(&format!("/fabricantes/{id}")))
@@ -120,7 +120,7 @@ pub async fn deletar_fabricante(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/fabricantes/{id}")))
@@ -135,7 +135,7 @@ pub async fn reassign_fabricante(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/fabricantes/{old_fab_id}/reassign/{new_fab_id}")))
@@ -149,7 +149,7 @@ pub async fn cascade_delete_fab(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/fabricantes/{fab_id}/cascade")))

@@ -153,7 +153,7 @@ pub async fn update_similar_by_id(
     selected_ids: Vec<String>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let payload = types::UpdateSimMercIdPayload {
         mercadoria,
         selected_ids,
@@ -174,7 +174,7 @@ pub async fn update_mercadoria(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .put(ctx.url(&format!("/mercadorias/{id}")))
@@ -189,7 +189,7 @@ pub async fn create_mercadoria(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PartialMercDB, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .post(ctx.url("/mercadorias"))
@@ -204,7 +204,7 @@ pub async fn delete_mercadoria(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/mercadorias/{id}")))

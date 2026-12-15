@@ -65,7 +65,7 @@ pub async fn upload_merc_photo(
     files: Vec<String>,
     id: i32,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let form = create_photo_multipart(Form::new(), files).await?;
 
     let request = state
@@ -83,7 +83,7 @@ pub async fn upload_key_photo(
     files: Vec<String>,
     merc_key: i32,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let form = create_photo_multipart(Form::new(), files).await?;
 
     let request = state
@@ -309,7 +309,7 @@ pub async fn delete_merc_photo(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<MercadoriaPhoto, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/photos/mercadorias/{id}")))
@@ -348,7 +348,7 @@ pub async fn delete_key_photo(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/photos/mercadorias/key/{id}")))

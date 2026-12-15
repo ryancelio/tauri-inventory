@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::{
-    database::{is_offline, request_json, require_online, ApiCtx},
+    database::{is_offline, request_json, ApiCtx},
     offline::database::off_lojas::offline_get_lojas,
     AppState, RustApiError,
 };
@@ -73,9 +73,7 @@ pub async fn create_loja(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Loja, RustApiError> {
-    require_online(&state)?;
-
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .post(ctx.url("/lojas/"))
@@ -91,9 +89,7 @@ pub async fn edit_loja(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Loja, RustApiError> {
-    require_online(&state)?;
-
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .put(ctx.url(&format!("/lojas/{loja_id}")))
@@ -108,9 +104,7 @@ pub async fn delete_loja(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Loja, RustApiError> {
-    require_online(&state)?;
-
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/lojas/{loja_id}")))

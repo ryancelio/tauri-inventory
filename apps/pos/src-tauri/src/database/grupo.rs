@@ -84,7 +84,7 @@ pub async fn create_grupo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .post(ctx.url("/grupos"))
@@ -100,7 +100,7 @@ pub async fn update_grupo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .put(ctx.url(&format!("/grupos/{id}")))
@@ -115,7 +115,7 @@ pub async fn delete_grupo(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
-    let ctx = ApiCtx::new(&app, &state)?;
+    let ctx = ApiCtx::for_write(&app, &state)?;
     let request = state
         .http_client
         .delete(ctx.url(&format!("/grupos/{id}")))

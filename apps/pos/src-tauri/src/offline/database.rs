@@ -48,9 +48,6 @@ pub async fn create_db_connection(app: &AppHandle) -> Result<Pool<Sqlite>, RustA
     let db_pass = get_db_pass()?;
 
     let db_path = get_local_db_path(&app).await?;
-    println!("{}", db_path.clone().to_string_lossy());
-
-    // println!("{:?}", db_path);
 
     let options = SqliteConnectOptions::new()
         .filename(db_path)

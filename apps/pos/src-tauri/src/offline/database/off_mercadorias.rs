@@ -152,8 +152,6 @@ pub async fn offline_get_mercadorias(
     filter: MercadoriaFilter,
     state: State<'_, AppState>,
 ) -> Result<ApiListResponse<Mercadoria>, RustApiError> {
-    println!("{:?}", &filter);
-
     let mut builder = build_mercadorias_query(&filter, false, false);
     let pool = get_db_pool(&state)?;
 
@@ -279,7 +277,7 @@ pub async fn offline_get_similar_mercs(
 ) -> Result<Vec<SimilarMerc>, RustApiError> {
     let pool = get_db_pool(&state)?;
 
-    let sim_mercs: Vec<SQLiteSimilarMerc> = match sqlx::query_as(
+    let sim_mercs: Vec<SQLiteSimilarMerc> = sqlx::query_as(
         r#"SELECT
     mercadorias.id,
     mercadorias.key,
@@ -326,18 +324,7 @@ WHERE key = ?"#,
     .bind(key)
     .fetch_all(&pool)
     .await
-    {
-        Ok(val) => val,
-        Err(err) => {
-            println!("Erro em offline_get_similar_mercs: {err}");
-            return Err(RustApiError {
-                code: 500,
-                message: ApiResponse {
-                    response: "Erro ao listar em modo offline.".to_string(),
-                },
-            });
-        }
-    };
+    .map_err(offline_db_err)?;
 
     Ok(sim_mercs
         .into_iter()
@@ -412,11 +399,11 @@ pub async fn offline_get_mercadoria_key_listing(
     );
 
     let pool = get_db_pool(&state)?;
-    let mercadorias_key_listing = builder.build_query_as().fetch_all(&pool).await;
-    mercadorias_key_listing.map_err(|err| {
-        println!("{:?}", err);
-        RustApiError::from_str("Erro ao listar mercadorias.")
-    })
+    builder
+        .build_query_as()
+        .fetch_all(&pool)
+        .await
+        .map_err(offline_db_err)
 }
 
 pub async fn offline_get_merc_by_key(
@@ -450,14 +437,7 @@ LIMIT 1
             return Ok(None);
         }
     }
-    let merc = res
-        .map_err(|err| {
-            println!("{:?}", err);
-            RustApiError::from_str("Erro ao listar mercadoria.")
-        })
-        .map(|res| Some(res));
-
-    merc
+    res.map_err(offline_db_err).map(Some)
 }
 
 pub async fn offline_get_simple_merc(
@@ -466,19 +446,13 @@ pub async fn offline_get_simple_merc(
 ) -> Result<Vec<MercadoriaSimple>, RustApiError> {
     let pool = get_db_pool(&state)?;
 
-    let simple_mercs: Result<Vec<MercadoriaSimple>, sqlx::Error> =
-        sqlx::query_as("SELECT id,descricao FROM mercadorias WHERE descricao LIKE ? ORDER BY descricao ASC LIMIT 100")
-            .bind(format!("%{}%", search.to_ascii_lowercase()))
-            .fetch_all(&pool)
-            .await;
-
-    match simple_mercs {
-        Ok(simp) => return Ok(simp),
-        Err(e) => {
-            println!("{}", e.to_string());
-            return Err("Erro interno ao listar mercadorias.".into());
-        }
-    }
+    sqlx::query_as::<_, MercadoriaSimple>(
+        "SELECT id,descricao FROM mercadorias WHERE descricao LIKE ? ORDER BY descricao ASC LIMIT 100",
+    )
+    .bind(format!("%{}%", search.to_ascii_lowercase()))
+    .fetch_all(&pool)
+    .await
+    .map_err(offline_db_err)
 }
 
 #[cfg(test)]

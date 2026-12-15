@@ -27,7 +27,6 @@ pub async fn set_offline_mode(
     *db = pool;
 
     {
-        println!("offline_mod set to {:?}", val);
         state.is_offline_mode.store(val, Ordering::Relaxed);
     }
 
@@ -38,9 +37,7 @@ pub async fn set_offline_mode(
 
 #[tauri::command]
 pub fn get_offline_mode(state: State<'_, AppState>) -> bool {
-    // let is_offline_mode = state.is_offline_mode.lock().unwrap();
-    // println!("offline_mode returned: {:?}", *is_offline_mode);
-    state.is_offline_mode.load(Ordering::Relaxed)
+    crate::database::is_offline(&state)
 }
 
 #[tauri::command]

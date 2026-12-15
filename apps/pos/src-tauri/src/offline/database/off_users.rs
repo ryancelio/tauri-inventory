@@ -6,7 +6,7 @@ use crate::{
         loja::Loja,
         usuarios::{Funcao, LoggedUser, UsuarioListFilter, UsuarioListing},
     },
-    offline::database::get_db_pool,
+    offline::database::{get_db_pool, offline_db_err},
     AppState, RustApiError,
 };
 
@@ -251,20 +251,15 @@ pub async fn offline_get_usuarios(
         }
     }
 
-    let users = qb
+    let users: Vec<SQLiteUsuarioListing> = qb
         .build_query_as::<SQLiteUsuarioListing>()
         .fetch_all(&db)
-        .await;
+        .await
+        .map_err(offline_db_err)?;
 
-    match users {
-        // O erro do `TryFrom` (uma `funcao` fora do enum) é propagado sem
-        // embrulhar, senão a mensagem real se perde.
-        Ok(users) => users.into_iter().map(UsuarioListing::try_from).collect(),
-        Err(err) => {
-            eprintln!("{err}");
-            Err(RustApiError::from_str("Erro ao listar usuarios."))
-        }
-    }
+    // Erros do `TryFrom` (uma `funcao` fora do enum) são propagados sem
+    // embrulhar, senão a mensagem real se perde.
+    users.into_iter().map(UsuarioListing::try_from).collect()
 }
 
 #[cfg(test)]

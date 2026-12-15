@@ -37,6 +37,13 @@ impl ApiCtx {
         })
     }
 
+    /// Resolves the context for a command that mutates data, refusing to run
+    /// while the app is in offline mode.
+    pub fn for_write(app: &AppHandle, state: &State<'_, AppState>) -> Result<Self, RustApiError> {
+        require_online(state)?;
+        Self::new(app, state)
+    }
+
     pub fn url(&self, path: &str) -> String {
         format!("{}{}", self.api_url, path)
     }
@@ -61,7 +68,7 @@ pub fn require_online(state: &State<'_, AppState>) -> Result<(), RustApiError> {
     Ok(())
 }
 
-pub fn get_token(state: &State<'_, AppState>) -> Result<String, RustApiError> {
+fn get_token(state: &State<'_, AppState>) -> Result<String, RustApiError> {
     match state.jws_token.lock().unwrap().clone() {
         Some(val) => Ok(val),
         None => Err(RustApiError {
@@ -97,7 +104,7 @@ pub async fn try_connection(
     }
 }
 
-pub async fn get_body<T: DeserializeOwned>(
+async fn get_body<T: DeserializeOwned>(
     app: &AppHandle,
     response: Response,
     identifier: &str,
