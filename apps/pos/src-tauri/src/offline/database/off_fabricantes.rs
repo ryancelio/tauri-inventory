@@ -1,17 +1,8 @@
 use crate::{
-    database::fabricante::Fabricante,
+    models::fabricante::{Fabricante, SQLiteFabricante},
     offline::database::{get_db_pool, offline_db_err},
     RustApiError,
 };
-
-#[derive(Debug, serde::Deserialize, serde::Serialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteFabricante {
-    pub id: i32,
-    pub nome: String,
-    pub created_at: String,
-    pub updated_at: String,
-}
 
 pub async fn offline_get_fabricantes(
     state: &tauri::State<'_, crate::AppState>,

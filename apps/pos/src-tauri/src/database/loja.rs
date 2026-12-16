@@ -1,24 +1,11 @@
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::{
     database::{is_offline, request_json, ApiCtx},
+    models::loja::{CreateLojaPayload, Loja, LojaEstoqueTotal},
     offline::database::off_lojas::offline_get_lojas,
     AppState, RustApiError,
 };
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default, sqlx::FromRow)]
-#[serde(rename_all = "camelCase")]
-#[sqlx(rename_all = "camelCase")]
-pub struct Loja {
-    pub id: i32,
-    pub nome: String,
-    #[serde(rename = "CNPJ")]
-    #[sqlx(rename = "CNPJ")]
-    pub cnpj: String,
-    pub created_at: String,
-    pub updated_at: String,
-}
 
 #[tauri::command]
 pub async fn get_lojas(
@@ -37,11 +24,6 @@ pub async fn get_lojas(
     request_json(request, "get_lojas", &state, &app).await
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub struct LojaEstoqueTotal {
-    pub count: i32,
-}
-
 #[tauri::command]
 pub async fn get_loja_estoque_total(
     loja_id: i32,
@@ -58,13 +40,6 @@ pub async fn get_loja_estoque_total(
         .get(ctx.url(&format!("/lojas/{loja_id}/estoque")))
         .bearer_auth(ctx.token);
     request_json(request, "get_loja_estoque_total", &state, &app).await
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct CreateLojaPayload {
-    pub nome: String,
-    #[serde(rename = "CNPJ")]
-    pub cnpj: String,
 }
 
 #[tauri::command]

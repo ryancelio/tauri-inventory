@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::database::loja::Loja;
+use crate::models::loja::Loja;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]

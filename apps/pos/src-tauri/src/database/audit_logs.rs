@@ -1,58 +1,14 @@
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::{
-    database::{is_offline, request_json, usuarios::LoggedUser, ApiCtx, ApiListResponse},
+    database::{is_offline, request_json, ApiCtx, ApiListResponse},
+    models::audit_logs::AuditLog,
     offline::database::off_audit_logs::{
         offline_get_all_audit_logs, offline_get_fabricante_logs, offline_get_loja_logs,
         offline_get_mercadoria_logs, offline_get_usuario_logs,
     },
     AppState, RustApiError,
 };
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum AuditLogTargetType {
-    Mercadoria,
-    Fabricante,
-    Categoria,
-    Grupo,
-    Usuario,
-    Atributo,
-    Loja,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum AuditLogAction {
-    Create,
-    Update,
-    Delete,
-    Login,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum AuditLogLevel {
-    Normal,
-    Aviso,
-    Critico,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuditLog {
-    pub id: i32,
-    #[serde(rename = "Usuario")]
-    pub usuario: Option<LoggedUser>,
-    pub alvo_tipo: AuditLogTargetType,
-    pub alvo_id: Option<i32>,
-    pub acao: AuditLogAction,
-    pub nivel: AuditLogLevel,
-    pub dados: Option<serde_json::Value>,
-    pub data: String,
-    pub ip: Option<String>,
-}
 
 /// Monta a URL de listagem de logs. Os três filtros opcionais são iguais em
 /// todas as rotas, então ficam centralizados aqui (a ordem dos parâmetros é a

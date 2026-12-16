@@ -1,66 +1,9 @@
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::database::{is_offline, request_json, ApiCtx};
-use crate::offline::database::off_categorias::SQLiteCategoria;
-use crate::offline::database::off_grupos::{offline_get_grupos, SQLiteGrupo};
+use crate::models::grupo::{Grupo, GrupoDBSent};
+use crate::offline::database::off_grupos::offline_get_grupos;
 use crate::{ApiResponse, AppState, RustApiError};
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct CategoriaResumo {
-    pub id: i32,
-    pub nome: String,
-    pub updated_at: String,
-    pub created_at: String,
-}
-impl From<SQLiteCategoria> for CategoriaResumo {
-    fn from(value: SQLiteCategoria) -> Self {
-        Self {
-            id: value.id,
-            nome: value.nome,
-            created_at: value.created_at,
-            updated_at: value.updated_at,
-        }
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct Grupo {
-    pub id: i32,
-    pub nome: String,
-    pub categorias: Vec<CategoriaResumo>,
-    pub created_at: String,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct GrupoDB {
-    pub id: i32,
-    pub nome: String,
-    pub created_at: String,
-    pub updated_at: String,
-}
-impl From<SQLiteGrupo> for GrupoDB {
-    fn from(value: SQLiteGrupo) -> Self {
-        Self {
-            id: value.id,
-            nome: value.nome,
-            created_at: value.created_at,
-            updated_at: value.updated_at,
-        }
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct GrupoDBSent {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<Option<i32>>,
-    pub nome: String,
-}
 
 #[tauri::command]
 pub async fn get_grupos(

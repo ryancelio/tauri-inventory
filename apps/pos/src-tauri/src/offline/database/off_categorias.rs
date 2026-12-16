@@ -3,20 +3,13 @@ use std::collections::HashMap;
 use tauri::State;
 
 use crate::{
-    database::{categoria::Categoria, grupo::GrupoDB},
-    offline::database::{get_db_pool, off_grupos::SQLiteGrupo, offline_db_err},
+    models::{
+        categoria::{Categoria, SQLiteCategoria},
+        grupo::{GrupoDB, SQLiteGrupo},
+    },
+    offline::database::{get_db_pool, offline_db_err},
     AppState, RustApiError,
 };
-
-#[derive(serde::Serialize, serde::Deserialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteCategoria {
-    pub id: i32,
-    pub nome: String,
-    pub grupo_id: i32,
-    pub created_at: String,
-    pub updated_at: String,
-}
 
 pub async fn offline_get_categorias(
     state: &State<'_, AppState>,
@@ -42,13 +35,7 @@ pub async fn offline_get_categorias(
         .filter_map(|c| {
             let grupo = grupos_por_id.get(&c.grupo_id)?.clone();
 
-            Some(Categoria {
-                id: c.id,
-                nome: c.nome,
-                grupo,
-                created_at: c.created_at,
-                updated_at: c.updated_at,
-            })
+            Some(c.into_categoria(grupo))
         })
         .collect();
 
@@ -73,11 +60,5 @@ pub async fn offline_get_single_categoria(
         .await
         .map_err(offline_db_err)?;
 
-    Ok(Categoria {
-        id: categoria.id,
-        nome: categoria.nome,
-        grupo: grupo.into(),
-        created_at: categoria.created_at,
-        updated_at: categoria.updated_at,
-    })
+    Ok(categoria.into_categoria(grupo.into()))
 }

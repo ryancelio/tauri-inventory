@@ -1,18 +1,8 @@
 use crate::{
-    database::atributo::Atributo,
+    models::atributo::{Atributo, SQLiteAtributo},
     offline::database::{get_db_pool, offline_db_err},
     AppState, RustApiError,
 };
-
-#[derive(serde::Serialize, serde::Deserialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteAtributo {
-    pub id: i32,
-    pub nome: String,
-    pub tipo: String,
-    pub created_at: String,
-    pub updated_at: String,
-}
 
 pub async fn offline_get_atributos(
     state: &tauri::State<'_, AppState>,

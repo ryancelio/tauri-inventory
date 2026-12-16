@@ -1,19 +1,17 @@
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
-use sqlx::{Error::RowNotFound, QueryBuilder};
+use sqlx::QueryBuilder;
 use tauri::State;
 
 use crate::{
-    database::{
+    database::ApiListResponse,
+    models::{
         categoria::Categoria,
-        estoque::Estoque,
         fabricante::Fabricante,
-        mercadoria::types::{
-            Caracteristicas, Mercadoria, MercadoriaFilter, MercadoriaKeyListing,
-            MercadoriaReportResponse, MercadoriaSimple, ReportEstoque, SimilarMerc,
+        mercadoria::{
+            Mercadoria, MercadoriaFilter, MercadoriaKeyListing, MercadoriaReportResponse,
+            MercadoriaSimple, SQLiteMercadoria, SQLiteSimilarMerc, SimilarMerc,
         },
-        ApiListResponse,
     },
     offline::database::{
         get_db_pool,
@@ -22,130 +20,8 @@ use crate::{
         off_filters::{build_mercadorias_query, MERCADORIAS_SELECT},
         offline_db_err,
     },
-    ApiResponse, AppState, RustApiError,
+    AppState, RustApiError,
 };
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SQLiteMercadoria {
-    id: i32,
-    key: i32,
-    descricao: String,
-    fabricante_id: i32,
-    categoria_id: i32,
-    // caracteristicas: Option<Caracteristicas>,
-    caracteristicas_json: Option<String>,
-    estoque_json: Option<String>,
-    observacoes: Option<String>,
-    preco_custo: f64,
-    preco_venda: f64,
-    created_at: String,
-    updated_at: String,
-}
-
-impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for SQLiteMercadoria {
-    fn from_row(row: &'r sqlx::sqlite::SqliteRow) -> sqlx::Result<Self> {
-        use sqlx::Row;
-        Ok(Self {
-            id: row.try_get("id")?,
-            key: row.try_get("key")?,
-            descricao: row.try_get("descricao")?,
-            fabricante_id: row.try_get("fabricanteId")?,
-            categoria_id: row.try_get("categoriaId")?,
-            estoque_json: row.try_get("estoqueJson")?,
-            observacoes: row.try_get("observacoes")?,
-            preco_custo: row.try_get("precoCusto")?,
-            preco_venda: row.try_get("precoVenda")?,
-            created_at: row.try_get("createdAt")?,
-            updated_at: row.try_get("updatedAt")?,
-            caracteristicas_json: row.try_get("caracteristicasJson")?,
-        })
-    }
-}
-
-/// Desserializa uma das colunas JSON produzidas por [`MERCADORIAS_SELECT`].
-///
-/// `None` significa que a coluna não veio na linha (ex.: consultas que não usam a
-/// projeção completa); nesse caso devolvemos `None` e o chamador aplica o
-/// fallback `vec![]`, igual ao `[]` que o Sequelize devolve para uma associação
-/// sem registros.
-fn parse_association_column<T: for<'de> Deserialize<'de>>(
-    raw: Option<&str>,
-    column: &str,
-) -> Result<Option<Vec<T>>, RustApiError> {
-    let Some(json) = raw else {
-        return Ok(None);
-    };
-
-    serde_json::from_str(json)
-        .map(Some)
-        .map_err(|e| RustApiError {
-            code: 500,
-            message: ApiResponse {
-                response: format!("Erro interno ao desserializar a coluna {column}: {e}"),
-            },
-        })
-}
-
-impl SQLiteMercadoria {
-    pub fn into_mercadoria(
-        self,
-        fabricantes: &HashMap<i32, Fabricante>,
-        categorias: &HashMap<i32, Categoria>,
-    ) -> Option<Mercadoria> {
-        let caracteristicas = parse_association_column::<Caracteristicas>(
-            self.caracteristicas_json.as_deref(),
-            "caracteristicasJson",
-        )
-        .ok()?;
-
-        let estoque =
-            parse_association_column::<Estoque>(self.estoque_json.as_deref(), "estoqueJson")
-                .ok()?
-                .unwrap_or_default();
-
-        Some(Mercadoria {
-            id: self.id,
-            key: self.key,
-            descricao: self.descricao,
-            fabricante: fabricantes.get(&self.fabricante_id)?.clone(),
-            categoria: categorias.get(&self.categoria_id)?.clone(),
-            estoque,
-            observacoes: self.observacoes,
-            preco_custo: format!("{:.2}", self.preco_custo),
-            preco_venda: format!("{:.2}", self.preco_venda),
-            created_at: self.created_at,
-            updated_at: self.updated_at,
-            caracteristicas,
-        })
-    }
-    pub fn into_report(
-        self,
-        fabricantes: &HashMap<i32, Fabricante>,
-    ) -> Option<MercadoriaReportResponse> {
-        let estoque =
-            parse_association_column::<Estoque>(self.estoque_json.as_deref(), "estoqueJson")
-                .ok()?
-                .unwrap_or_default();
-
-        Some(MercadoriaReportResponse {
-            id: self.id,
-            descricao: self.descricao,
-            // Um item por loja, no mesmo formato de `MercadoriaReport.estoque`
-            // que o endpoint online devolve via `include: [{association:"estoque"}]`.
-            estoque: estoque
-                .into_iter()
-                .map(|e| ReportEstoque {
-                    loja: e.loja,
-                    estoque: e.estoque,
-                })
-                .collect(),
-            preco_custo: self.preco_custo.to_string(),
-            preco_venda: self.preco_venda.to_string(),
-            fabricante: fabricantes.get(&self.fabricante_id)?.clone().into(),
-        })
-    }
-}
 
 #[tauri::command]
 pub async fn offline_get_mercadorias(
@@ -169,7 +45,10 @@ pub async fn offline_get_mercadorias(
 
     let mercadorias = mercadorias
         .into_iter()
-        .filter_map(|m| m.into_mercadoria(&fabricantes_por_id, &categorias_por_id))
+        .map(|m| m.into_mercadoria(&fabricantes_por_id, &categorias_por_id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
         .collect();
 
     let count: i32 = build_mercadorias_query(&filter, true, false)
@@ -210,65 +89,7 @@ pub async fn offline_get_single_mercadoria(
     let fabricante = offline_get_single_fabricante(mercadoria.fabricante_id, state).await?;
     let categoria = offline_get_single_categoria(mercadoria.categoria_id, state).await?;
 
-    let caracteristicas = parse_association_column::<Caracteristicas>(
-        mercadoria.caracteristicas_json.as_deref(),
-        "caracteristicasJson",
-    )?;
-
-    let estoque =
-        parse_association_column::<Estoque>(mercadoria.estoque_json.as_deref(), "estoqueJson")?
-            .unwrap_or_default();
-
-    Ok(Mercadoria {
-        id,
-        key: mercadoria.key,
-        descricao: mercadoria.descricao,
-        fabricante,
-        categoria,
-        estoque,
-        observacoes: mercadoria.observacoes,
-        preco_custo: format!("{:.2}", mercadoria.preco_custo),
-        preco_venda: format!("{:.2}", mercadoria.preco_venda),
-        created_at: mercadoria.created_at,
-        updated_at: mercadoria.updated_at,
-        caracteristicas,
-    })
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteSimilarMerc {
-    pub id: i32,
-    pub key: i32,
-    pub descricao: String,
-    caracteristicas_json: Option<String>,
-    estoque_json: Option<String>,
-    pub preco_venda: f64,
-}
-impl SQLiteSimilarMerc {
-    pub fn into_mercadoria(self) -> Option<SimilarMerc> {
-        let caracteristicas = self
-            .caracteristicas_json
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .ok()?;
-
-        let estoque =
-            parse_association_column::<Estoque>(self.estoque_json.as_deref(), "estoqueJson")
-                .ok()?
-                .unwrap_or_default();
-
-        Some(SimilarMerc {
-            id: self.id,
-            key: self.key,
-            descricao: self.descricao,
-            estoque,
-            caracteristicas: caracteristicas,
-
-            preco_venda: format!("{:.2}", self.preco_venda),
-        })
-    }
+    mercadoria.into_mercadoria_com(fabricante, categoria)
 }
 
 pub async fn offline_get_similar_mercs(
@@ -326,10 +147,10 @@ WHERE key = ?"#,
     .await
     .map_err(offline_db_err)?;
 
-    Ok(sim_mercs
+    sim_mercs
         .into_iter()
-        .filter_map(|m| m.into_mercadoria())
-        .collect())
+        .map(SQLiteSimilarMerc::into_mercadoria)
+        .collect()
 }
 
 pub async fn offline_get_mercadoria_report(
@@ -351,7 +172,10 @@ pub async fn offline_get_mercadoria_report(
 
     let mercadorias = mercadorias
         .into_iter()
-        .filter_map(|m| m.into_report(&fabricantes_por_id))
+        .map(|m| m.into_report(&fabricantes_por_id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
         .collect();
 
     let count: i32 = build_mercadorias_query(&filter, true, false)
@@ -411,7 +235,7 @@ pub async fn offline_get_merc_by_key(
     state: State<'_, AppState>,
 ) -> Result<Option<MercadoriaKeyListing>, RustApiError> {
     let pool = get_db_pool(&state)?;
-    let res = sqlx::query_as(
+    let merc = sqlx::query_as(
         r#"
 SELECT
     m.id,
@@ -430,14 +254,11 @@ LIMIT 1
 "#,
     )
     .bind(key)
-    .fetch_one(&pool)
-    .await;
-    if let Err(err) = &res {
-        if let RowNotFound = err {
-            return Ok(None);
-        }
-    }
-    res.map_err(offline_db_err).map(Some)
+    .fetch_optional(&pool)
+    .await
+    .map_err(offline_db_err)?;
+
+    Ok(merc)
 }
 
 pub async fn offline_get_simple_merc(
@@ -460,7 +281,13 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
-    use crate::database::{categoria::Categoria, grupo::GrupoDB, loja::Loja};
+    use crate::models::{
+        categoria::Categoria,
+        estoque::Estoque,
+        grupo::GrupoDB,
+        loja::Loja,
+        mercadoria::{parse_association_column, Caracteristicas},
+    };
 
     /// Cria o schema offline mínimo (mesmo DDL de
     /// `apps/api/src/helpers/SqliteTablesStrings.ts`) com uma mercadoria que
@@ -617,7 +444,11 @@ mod tests {
 
         let (fabricantes, categorias) = lookup_maps();
         rows.into_iter()
-            .filter_map(|m| m.into_mercadoria(&fabricantes, &categorias))
+            .map(|m| m.into_mercadoria(&fabricantes, &categorias))
+            .collect::<Result<Vec<_>, _>>()
+            .expect("conversão de mercadoria não deveria falhar no fixture")
+            .into_iter()
+            .flatten()
             .collect()
     }
 
@@ -803,6 +634,114 @@ mod tests {
         // linhas; isso precisa virar `Some(vec![])`, não `None`.
         let estoque = parse_association_column::<Estoque>(Some("[]"), "estoqueJson").unwrap();
         assert!(estoque.unwrap().is_empty());
+    }
+
+    fn sqlite_mercadoria(
+        estoque_json: Option<&str>,
+        fabricante_id: i32,
+        categoria_id: i32,
+    ) -> SQLiteMercadoria {
+        SQLiteMercadoria {
+            id: 1,
+            key: 10,
+            descricao: "Roupeiro Alvorada 6 Portas".to_string(),
+            fabricante_id,
+            categoria_id,
+            caracteristicas_json: None,
+            estoque_json: estoque_json.map(str::to_string),
+            observacoes: None,
+            preco_custo: 899.0,
+            preco_venda: 1299.9,
+            created_at: "2024-01-01T00:00:00.000Z".to_string(),
+            updated_at: "2024-01-01T00:00:00.000Z".to_string(),
+        }
+    }
+
+    fn estoque_json(estoque: i32) -> String {
+        json!([{
+            "id": 1,
+            "estoque": estoque,
+            "createdAt": "2024-01-01T00:00:00.000Z",
+            "updatedAt": "2024-01-01T00:00:00.000Z",
+            "loja": {
+                "id": 1,
+                "nome": "Timoteo",
+                "CNPJ": "20.367.700/0001-26",
+                "createdAt": "2024-01-01T00:00:00.000Z",
+                "updatedAt": "2024-01-01T00:00:00.000Z"
+            }
+        }])
+        .to_string()
+    }
+
+    #[test]
+    fn relatorio_formata_precos_com_duas_casas_decimais() {
+        let (fabricantes, _) = lookup_maps();
+        let relatorio = sqlite_mercadoria(None, 1, 1)
+            .into_report(&fabricantes)
+            .expect("conversão do relatório não deveria falhar")
+            .expect("fabricante presente não deve omitir a mercadoria");
+
+        assert_eq!(relatorio.preco_custo, "899.00");
+        assert_eq!(relatorio.preco_venda, "1299.90");
+
+        let payload = serde_json::to_value(&relatorio).unwrap();
+        assert_eq!(payload["precoCusto"], "899.00");
+        assert_eq!(payload["precoVenda"], "1299.90");
+    }
+
+    #[test]
+    fn mercadoria_sem_fabricante_com_estoque_positivo_retorna_erro() {
+        let (_, categorias) = lookup_maps();
+        let estoque = estoque_json(5);
+        let row = sqlite_mercadoria(Some(&estoque), 999, 1);
+
+        let err = row
+            .into_mercadoria(&HashMap::new(), &categorias)
+            .expect_err("estoque positivo não pode ser escondido");
+        assert_eq!(err.code, 500);
+        assert!(
+            err.message.response.contains("estoque positivo")
+                && err.message.response.contains("fabricante"),
+            "mensagem inesperada: {}",
+            err.message.response
+        );
+    }
+
+    #[test]
+    fn mercadoria_sem_fabricante_sem_estoque_positivo_e_omitida() {
+        let (_, categorias) = lookup_maps();
+
+        for estoque in [estoque_json(0), estoque_json(-3)] {
+            let row = sqlite_mercadoria(Some(&estoque), 999, 1);
+            let resultado = row
+                .into_mercadoria(&HashMap::new(), &categorias)
+                .expect("sem estoque positivo a omissão não deve falhar");
+            assert!(resultado.is_none());
+        }
+
+        let row = sqlite_mercadoria(None, 999, 1);
+        assert!(row
+            .into_mercadoria(&HashMap::new(), &categorias)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn mercadoria_sem_categoria_com_estoque_positivo_retorna_erro() {
+        let (fabricantes, _) = lookup_maps();
+        let estoque = estoque_json(1);
+        let row = sqlite_mercadoria(Some(&estoque), 1, 999);
+
+        let err = row
+            .into_mercadoria(&fabricantes, &HashMap::new())
+            .expect_err("categoria ausente com estoque positivo deve falhar");
+        assert_eq!(err.code, 500);
+        assert!(
+            err.message.response.contains("categoria"),
+            "mensagem inesperada: {}",
+            err.message.response
+        );
     }
 
     /// Payloads capturados da API online (`GET /mercadorias/...`).

@@ -1,8 +1,8 @@
 use sqlx::{QueryBuilder, Sqlite};
 
-use crate::database::{
-    filters::{loja_id_do_filtro_de_estoque, DateFilter, NumberFilter, StringFilter},
-    mercadoria::types::MercadoriaFilter,
+use crate::models::{
+    filters::{loja_id_do_filtro_de_estoque, DateFilter, FilterNode, NumberFilter, StringFilter},
+    mercadoria::MercadoriaFilter,
 };
 
 /// Projeção usada por todas as consultas de mercadoria.
@@ -411,11 +411,11 @@ pub fn build_mercadorias_query<'args>(
                 );
 
                 match val {
-                    crate::database::filters::FilterNode::Number(n) => {
+                    FilterNode::Number(n) => {
                         conditions.apply_number_exists(&base_query, "e.estoque", n);
                     }
-                    crate::database::filters::FilterNode::String(_)
-                    | crate::database::filters::FilterNode::Enum(_) => {}
+                    FilterNode::String(_)
+                    | FilterNode::Enum(_) => {}
                 }
             }
         }
@@ -482,14 +482,14 @@ pub fn build_mercadorias_query<'args>(
 
                 // Despacha para os novos métodos do ConditionBuilder
                 match val {
-                    crate::database::filters::FilterNode::String(s) => {
+                    FilterNode::String(s) => {
                         conditions.apply_string_exists(&base_query, column, s);
                     }
-                    crate::database::filters::FilterNode::Number(n) => {
+                    FilterNode::Number(n) => {
                         let cast_column = format!("CAST({} AS REAL)", column);
                         conditions.apply_number_exists(&base_query, &cast_column, n);
                     }
-                    crate::database::filters::FilterNode::Enum(_e) => {}
+                    FilterNode::Enum(_e) => {}
                 }
             }
         }
@@ -518,7 +518,7 @@ pub fn build_mercadorias_query<'args>(
 
 #[cfg(test)]
 mod tests {
-    use crate::database::mercadoria::types::MercadoriaFilter;
+    use crate::models::mercadoria::MercadoriaFilter;
 
     use super::*;
 

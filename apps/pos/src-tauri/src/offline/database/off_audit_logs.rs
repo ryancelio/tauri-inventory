@@ -1,72 +1,20 @@
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite};
 use tauri::State;
 
 use crate::{
-    database::{audit_logs::AuditLog, usuarios::LoggedUser, ApiListResponse},
-    offline::database::{
-        get_db_pool,
-        off_users::{SQLiteLoggedUser, USUARIOS_SELECT},
-        offline_db_err,
+    database::ApiListResponse,
+    models::{
+        audit_logs::{AuditLog, SQLiteAuditLog},
+        usuarios::{LoggedUser, SQLiteLoggedUser},
     },
-    ApiResponse, AppState, RustApiError,
+    offline::database::{get_db_pool, off_users::USUARIOS_SELECT, offline_db_err},
+    AppState, RustApiError,
 };
 
 /// Tamanho de página fixo, espelhando o `LOG_PAGE_LIMIT = 100` do servidor.
 const LOG_PAGE_LIMIT: i64 = 100;
-
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteAuditLog {
-    pub id: i32,
-    pub usuario_id: Option<i32>,
-    // Campos do tipo enum são armazenados como TEXT no SQLite e convertidos
-    // depois, pois os enums de `audit_logs` não implementam `Type`/`Decode`.
-    pub alvo_tipo: String,
-    pub alvo_id: Option<i32>,
-    pub acao: String,
-    pub nivel: String,
-    // `dados` é um JSON serializado em coluna TEXT.
-    pub dados: Option<String>,
-    pub data: String,
-    pub ip: Option<String>,
-}
-
-impl SQLiteAuditLog {
-    fn into_audit_log(self, usuarios: &HashMap<i32, LoggedUser>) -> Result<AuditLog, RustApiError> {
-        Ok(AuditLog {
-            id: self.id,
-            usuario: self.usuario_id.and_then(|id| usuarios.get(&id)).cloned(),
-            alvo_tipo: parse_enum_value(&self.alvo_tipo, "alvoTipo")?,
-            alvo_id: self.alvo_id,
-            acao: parse_enum_value(&self.acao, "acao")?,
-            nivel: parse_enum_value(&self.nivel, "nivel")?,
-            dados: self
-                .dados
-                .as_deref()
-                .and_then(|d| serde_json::from_str(d).ok()),
-            data: self.data,
-            ip: self.ip,
-        })
-    }
-}
-
-/// Converte a string TEXT do SQLite de volta para o enum do domínio.
-/// Os enums de `audit_logs` são `#[serde(rename_all = "SCREAMING_SNAKE_CASE")]`,
-/// então basta desserializar a própria string.
-fn parse_enum_value<T>(value: &str, coluna: &str) -> Result<T, RustApiError>
-where
-    T: serde::de::DeserializeOwned,
-{
-    serde_json::from_value(serde_json::Value::String(value.to_string())).map_err(|_| RustApiError {
-        code: 500,
-        message: ApiResponse {
-            response: format!("Valor inválido para a coluna {coluna} no banco de dados local"),
-        },
-    })
-}
 
 /// Adiciona uma condição `coluna = valor` ao builder, inserindo `WHERE`
 /// na primeira condição e `AND` nas demais.
@@ -131,11 +79,12 @@ pub async fn usuarios_por_id(
     .await
     .map_err(offline_db_err)?;
 
-    Ok(usuarios
+    let usuarios = usuarios
         .into_iter()
-        .filter_map(|u| LoggedUser::try_from(u).ok())
-        .map(|u| (u.id, u))
-        .collect())
+        .map(LoggedUser::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok(usuarios.into_iter().map(|u| (u.id, u)).collect())
 }
 
 /// Consulta central de audit logs no SQLite local, compartilhada por todas

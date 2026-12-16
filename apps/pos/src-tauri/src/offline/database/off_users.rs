@@ -2,9 +2,8 @@ use bcrypt::verify;
 use sqlx::{QueryBuilder, Sqlite};
 
 use crate::{
-    database::{
-        loja::Loja,
-        usuarios::{Funcao, LoggedUser, UsuarioListFilter, UsuarioListing},
+    models::usuarios::{
+        LoggedUser, SQLiteLoggedUser, SQLiteUsuarioListing, UsuarioListFilter, UsuarioListing,
     },
     offline::database::{get_db_pool, offline_db_err},
     AppState, RustApiError,
@@ -48,90 +47,6 @@ pub const USUARIOS_SELECT: &str = r#"SELECT
         WHERE l.id = usuarios.lojaId
     ) AS localJson
 FROM usuarios "#;
-
-/// Loja devolvida quando `lojaId` não resolve (ponteiro pendurado para uma loja
-/// que não está no banco local).
-///
-/// `local` é `Loja` e não `Option<Loja>` em `LoggedUser`/`UsuarioListing`
-/// porque o app consome `user.local.id` direto. Um placeholder degrada a tela
-/// ("Loja desconhecida"); propagar o erro derrubaria o login inteiro e a
-/// listagem de usuários por causa de um registro órfão.
-fn loja_desconhecida() -> Loja {
-    Loja {
-        id: 0,
-        nome: "Loja desconhecida".to_string(),
-        cnpj: String::new(),
-        created_at: String::new(),
-        updated_at: String::new(),
-    }
-}
-
-/// Desserializa a coluna `localJson` de [`USUARIOS_SELECT`].
-///
-/// Diferente das colunas JSON de `off_mercadorias.rs` (que são listas e
-/// devolvem `Option` para o chamador aplicar `vec![]`), aqui a ausência é
-/// absorvida pelo placeholder de [`loja_desconhecida`] para manter a assinatura
-/// `local()` sem `Result`.
-fn parse_local(raw: Option<&str>) -> Loja {
-    let Some(json) = raw else {
-        return loja_desconhecida();
-    };
-
-    // `json_object` com coluna TEXT devolve a JSON string; uma coluna
-    // inteiramente NULL chega aqui como NULL e cai no placeholder.
-    match serde_json::from_str::<Loja>(json) {
-        Ok(loja) => loja,
-        Err(e) => {
-            println!("Erro ao ler a coluna localJson do usuario: {e}");
-            loja_desconhecida()
-        }
-    }
-}
-
-#[derive(Debug, serde::Deserialize, serde::Serialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteLoggedUser {
-    pub id: i32,
-    pub nome: String,
-    pub funcao: String,
-    pub local_json: Option<String>,
-}
-
-#[derive(Debug, serde::Deserialize, serde::Serialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteUsuarioListing {
-    pub id: i32,
-    pub nome: String,
-    pub funcao: String,
-    pub local_json: Option<String>,
-    pub usuario: String,
-    pub ativo: bool,
-    pub created_at: String,
-    pub updated_at: String,
-    pub deleted_at: Option<String>,
-}
-
-impl SQLiteLoggedUser {
-    /// A coluna `funcao` é TEXT no SQLite (o enum do MySQL não implementa
-    /// `sqlx::Type`), então a conversão para `Funcao` é explícita.
-    pub fn parse_funcao(&self) -> Result<Funcao, RustApiError> {
-        Funcao::try_from(self.funcao.as_str())
-    }
-
-    pub fn local(&self) -> Loja {
-        parse_local(self.local_json.as_deref())
-    }
-}
-
-impl SQLiteUsuarioListing {
-    pub fn parse_funcao(&self) -> Result<Funcao, RustApiError> {
-        Funcao::try_from(self.funcao.as_str())
-    }
-
-    pub fn local(&self) -> Loja {
-        parse_local(self.local_json.as_deref())
-    }
-}
 
 pub async fn offline_login(
     usuario: String,
@@ -267,6 +182,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::models::usuarios::loja_desconhecida;
     use crate::offline::database::off_audit_logs;
 
     /// Mesmo DDL de `apps/api/src/helpers/SqliteTablesStrings.ts`, com duas

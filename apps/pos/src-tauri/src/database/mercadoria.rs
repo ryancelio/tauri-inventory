@@ -1,10 +1,11 @@
 use tauri::{AppHandle, State};
 
-use crate::database::mercadoria::types::{
-    MercadoriaKeyListing, MercadoriaReportResponse, MercadoriaSimple, PartialMercDB,
-    SimilarMercCreate,
-};
 use crate::database::{is_offline, request_json, ApiCtx};
+use crate::models::mercadoria::{
+    Mercadoria, MercadoriaCreate, MercadoriaFilter, MercadoriaKeyListing, MercadoriaReportResponse,
+    MercadoriaSimple, MercadoriaUpdate, PartialMercDB, SimilarMerc, SimilarMercCreate,
+    UpdateSimMercIdPayload,
+};
 use crate::offline::database::off_mercadorias::{
     offline_get_merc_by_key, offline_get_mercadoria_key_listing, offline_get_mercadoria_report,
     offline_get_mercadorias, offline_get_similar_mercs, offline_get_simple_merc,
@@ -12,14 +13,12 @@ use crate::offline::database::off_mercadorias::{
 };
 use crate::{database::ApiListResponse, ApiResponse, AppState, RustApiError};
 
-pub mod types;
-
 #[tauri::command]
 pub async fn get_mercadorias(
-    filter: types::MercadoriaFilter,
+    filter: MercadoriaFilter,
     state: State<'_, AppState>,
     app: AppHandle,
-) -> Result<ApiListResponse<types::Mercadoria>, RustApiError> {
+) -> Result<ApiListResponse<Mercadoria>, RustApiError> {
     if is_offline(&state) {
         return offline_get_mercadorias(filter, state).await;
     }
@@ -39,7 +38,7 @@ pub async fn get_single_mercadoria(
     get_all: Option<bool>,
     state: State<'_, AppState>,
     app: AppHandle,
-) -> Result<types::Mercadoria, RustApiError> {
+) -> Result<Mercadoria, RustApiError> {
     if is_offline(&state) {
         return offline_get_single_mercadoria(id, &state, get_all).await;
     }
@@ -56,7 +55,7 @@ pub async fn get_single_mercadoria(
 
 #[tauri::command]
 pub async fn get_mercadoria_report(
-    filter: types::MercadoriaFilter,
+    filter: MercadoriaFilter,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<ApiListResponse<MercadoriaReportResponse>, RustApiError> {
@@ -116,7 +115,7 @@ pub async fn get_similar_mercs(
     key: i32,
     state: State<'_, AppState>,
     app: AppHandle,
-) -> Result<Vec<types::SimilarMerc>, RustApiError> {
+) -> Result<Vec<SimilarMerc>, RustApiError> {
     if is_offline(&state) {
         return offline_get_similar_mercs(key, state).await;
     }
@@ -154,7 +153,7 @@ pub async fn update_similar_by_id(
     app: AppHandle,
 ) -> Result<ApiResponse, RustApiError> {
     let ctx = ApiCtx::for_write(&app, &state)?;
-    let payload = types::UpdateSimMercIdPayload {
+    let payload = UpdateSimMercIdPayload {
         mercadoria,
         selected_ids,
     };
@@ -169,7 +168,7 @@ pub async fn update_similar_by_id(
 
 #[tauri::command]
 pub async fn update_mercadoria(
-    mercadoria: types::MercadoriaUpdate,
+    mercadoria: MercadoriaUpdate,
     id: i32,
     state: State<'_, AppState>,
     app: AppHandle,
@@ -185,7 +184,7 @@ pub async fn update_mercadoria(
 
 #[tauri::command]
 pub async fn create_mercadoria(
-    mercadoria: types::MercadoriaCreate,
+    mercadoria: MercadoriaCreate,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PartialMercDB, RustApiError> {

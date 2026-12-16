@@ -10,6 +10,7 @@ mod auth;
 mod config;
 mod database;
 mod log;
+mod models;
 mod offline;
 mod printers;
 mod update;
@@ -21,7 +22,7 @@ pub struct AppState {
     pub http_client: Client,
     // Logged user info, will be null before logging in
     // Decoded from token
-    pub user_data: Mutex<Option<database::usuarios::LoggedUser>>,
+    pub user_data: Mutex<Option<models::usuarios::LoggedUser>>,
 
     // Check for API access
     pub is_online: AtomicBool,

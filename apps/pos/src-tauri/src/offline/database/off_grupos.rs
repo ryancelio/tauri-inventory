@@ -1,22 +1,15 @@
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::{
-    database::grupo::Grupo,
-    offline::database::{get_db_pool, off_categorias::SQLiteCategoria, offline_db_err},
+    models::{
+        categoria::SQLiteCategoria,
+        grupo::{CategoriaResumo, Grupo, SQLiteGrupo},
+    },
+    offline::database::{get_db_pool, offline_db_err},
     AppState, RustApiError,
 };
-#[derive(Serialize, Deserialize, sqlx::FromRow)]
-#[sqlx(rename_all = "camelCase")]
-pub struct SQLiteGrupo {
-    pub id: i32,
-    pub nome: String,
-    pub created_at: String,
-    pub updated_at: String,
-    // deleted_at: String,
-}
 
 pub async fn offline_get_grupos(state: &State<'_, AppState>) -> Result<Vec<Grupo>, RustApiError> {
     let pool = get_db_pool(state)?;
@@ -32,28 +25,21 @@ pub async fn offline_get_grupos(state: &State<'_, AppState>) -> Result<Vec<Grupo
             .await
             .map_err(offline_db_err)?;
 
-    let mut categorias_por_grupo: HashMap<i32, Vec<SQLiteCategoria>> = HashMap::new();
+    let mut categorias_por_grupo: HashMap<i32, Vec<CategoriaResumo>> = HashMap::new();
 
     for categoria in categorias {
+        let grupo_id = categoria.grupo_id;
         categorias_por_grupo
-            .entry(categoria.grupo_id)
+            .entry(grupo_id)
             .or_default()
-            .push(categoria);
+            .push(categoria.into());
     }
 
-    let grupos: Vec<Grupo> = grupos
+    let grupos = grupos
         .into_iter()
-        .map(|g| Grupo {
-            id: g.id,
-            nome: g.nome,
-            categorias: categorias_por_grupo
-                .remove(&g.id)
-                .unwrap_or_default()
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            created_at: g.created_at,
-            updated_at: g.updated_at,
+        .map(|g| {
+            let categorias = categorias_por_grupo.remove(&g.id).unwrap_or_default();
+            g.into_grupo(categorias)
         })
         .collect();
 

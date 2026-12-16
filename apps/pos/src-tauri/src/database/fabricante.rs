@@ -1,37 +1,9 @@
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
-use crate::database::mercadoria::types::MercReportFabricante;
 use crate::database::{is_offline, request_json, ApiCtx};
-use crate::offline::database::off_fabricantes::{offline_get_fabricantes, SQLiteFabricante};
+use crate::models::fabricante::{Fabricante, FabricanteDB, FabricantePayload};
+use crate::offline::database::off_fabricantes::offline_get_fabricantes;
 use crate::{ApiResponse, AppState, RustApiError};
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct Fabricante {
-    pub id: i32,
-    pub nome: String,
-    pub created_at: String,
-    pub updated_at: String,
-}
-impl From<SQLiteFabricante> for Fabricante {
-    fn from(value: SQLiteFabricante) -> Self {
-        Self {
-            id: value.id,
-            nome: value.nome,
-            created_at: value.created_at,
-            updated_at: value.updated_at,
-        }
-    }
-}
-impl Into<MercReportFabricante> for Fabricante {
-    fn into(self) -> MercReportFabricante {
-        MercReportFabricante {
-            id: self.id,
-            nome: self.nome,
-        }
-    }
-}
 
 #[tauri::command]
 pub async fn get_fabricantes(
@@ -72,11 +44,6 @@ pub async fn get_fabricante_mercadoria_count(
     request_json(request, "get_fabricante_mercadoria_count", &state, &app).await
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct FabricantePayload {
-    pub nome: String,
-}
-
 #[tauri::command]
 pub async fn criar_fabricante(
     state: State<'_, AppState>,
@@ -90,12 +57,6 @@ pub async fn criar_fabricante(
         .bearer_auth(ctx.token)
         .json(&fabricante);
     request_json(request, "criar_fabricante", &state, &app).await
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct FabricanteDB {
-    pub id: i32,
-    pub nome: String,
 }
 
 #[tauri::command]
