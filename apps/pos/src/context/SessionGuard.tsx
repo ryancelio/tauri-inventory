@@ -85,7 +85,6 @@ export default function SessionGuard({
       if (status.idleTimeoutMs > 0) {
         idleTimeoutRef.current = status.idleTimeoutMs;
       }
-      if (status.offline) return;
       if (status.locked) onLockedChange(true);
     },
     [onLockedChange],
@@ -104,12 +103,13 @@ export default function SessionGuard({
       if (sessionEpochRef.current !== epoch) return;
 
       const previousUser = userRef.current;
-      if (currentUser && !previousUser) {
+      const userChanged = currentUser?.id !== previousUser?.id;
+      if (currentUser && userChanged) {
         lastActivityRef.current = Date.now();
         lastTouchRef.current = 0;
       }
 
-      if (currentUser?.id !== previousUser?.id) {
+      if (userChanged) {
         setUser(currentUser);
       }
       applyStatus(status);
@@ -160,18 +160,29 @@ export default function SessionGuard({
   // Real user input only. Route changes and background API calls do not count.
   useEffect(() => {
     const recordActivity = () => {
+      if (!userRef.current || lockedRef.current) return;
+
       const now = Date.now();
       if (now - lastActivityRef.current < ACTIVITY_SAMPLE_MS) return;
+
+      // Input arriving after the idle window has elapsed must not revive the
+      // session. Lock immediately instead of waiting for the next tick.
+      if (now - lastActivityRef.current >= idleTimeoutRef.current) {
+        lockedRef.current = true;
+        onLockedChange(true);
+        void expireSession().catch(() => {});
+        return;
+      }
+
       lastActivityRef.current = now;
 
-      if (!userRef.current || lockedRef.current) return;
       if (now - lastTouchRef.current < TOUCH_THROTTLE_MS) return;
       if (touchInFlightRef.current) return;
 
       lastTouchRef.current = now;
       touchInFlightRef.current = true;
       const epoch = sessionEpochRef.current;
-      touchSession()
+      touchSession(now)
         .then((status) => {
           if (sessionEpochRef.current !== epoch) return;
           applyStatus(status);
@@ -196,7 +207,7 @@ export default function SessionGuard({
         window.removeEventListener(type, recordActivity, { capture: true });
       }
     };
-  }, [applyStatus]);
+  }, [applyStatus, onLockedChange]);
 
   // Idle watchdog + near-expiry refresh. Keeps the token alive while there is
   // recent activity, and locks exactly when the idle timeout is reached.
@@ -225,7 +236,6 @@ export default function SessionGuard({
         ) {
           return;
         }
-        if (status.offline) return;
 
         if (status.idleTimeoutMs > 0) {
           idleTimeoutRef.current = status.idleTimeoutMs;
@@ -238,7 +248,8 @@ export default function SessionGuard({
 
         const now = Date.now();
         if (now - lastActivityRef.current >= idleTimeoutRef.current) {
-          await expireSession();
+          lockedRef.current = true;
+          await expireSession().catch(() => {});
           if (!cancelled) onLockedChange(true);
           return;
         }
@@ -247,7 +258,7 @@ export default function SessionGuard({
           status.expiresAt !== null &&
           now >= status.expiresAt - REFRESH_MARGIN_MS
         ) {
-          const fresh = await touchSession();
+          const fresh = await touchSession(lastActivityRef.current);
           if (
             !cancelled &&
             sessionEpochRef.current === epoch &&
@@ -350,8 +361,8 @@ export default function SessionGuard({
             Sessão bloqueada
           </h1>
           <p className="text-sm leading-relaxed text-slate-500">
-            Sua sessão expirou por inatividade ou atingiu o limite de segurança.
-            Digite sua senha para continuar de onde parou.
+            Por segurança, sua sessão foi bloqueada. Digite sua senha para
+            continuar de onde parou.
           </p>
         </div>
 

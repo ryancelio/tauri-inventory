@@ -101,10 +101,9 @@ pub async fn login(
     if is_offline(&state) {
         let user = offline_login(usuario, senha, &state).await?;
 
-        // Offline mode has no JWT and never shows the session lock modal.
-        crate::session::clear_session(&state);
-        let mut user_lock = state.user_data.lock().unwrap();
-        *user_lock = Some(user.clone());
+        // Offline login is local-only: no JWT, no absolute cap, but it still
+        // gets a 15 minute idle session that can be re-authenticated locally.
+        crate::session::start_offline_session(&state, user.clone());
 
         return Ok(user);
     }

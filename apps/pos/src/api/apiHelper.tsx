@@ -31,8 +31,8 @@ export async function getSessionStatus() {
   return await invoke<SessionStatus>("get_session_status");
 }
 
-export async function touchSession() {
-  return await invoke<SessionStatus>("touch_session");
+export async function touchSession(lastActivityMs?: number) {
+  return await invoke<SessionStatus>("touch_session", { lastActivityMs });
 }
 
 export async function expireSession() {
