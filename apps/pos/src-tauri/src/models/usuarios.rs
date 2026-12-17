@@ -35,6 +35,8 @@ pub struct LoggedUser {
     pub id: i32,
     pub nome: String,
     /// Login name, used to pre-fill the re-authentication modal.
+    /// Defaulted for backward/partial payload compatibility (e.g. older audit-log includes).
+    #[serde(default)]
     pub usuario: String,
     pub funcao: Funcao,
     pub local: Loja,

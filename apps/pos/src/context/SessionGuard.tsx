@@ -375,7 +375,7 @@ export default function SessionGuard({
       role="dialog"
       aria-modal="true"
       aria-labelledby="session-lock-title"
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-1000 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) e.preventDefault();
       }}
@@ -395,7 +395,7 @@ export default function SessionGuard({
             Sessão bloqueada
           </h1>
           <p className="text-sm leading-relaxed text-slate-500">
-            Por segurança, sua sessão foi bloqueada. Digite sua senha para
+            Por segurança, sua sessão foi bloqueada devido a inatividade. Digite sua senha para
             continuar de onde parou.
           </p>
         </div>

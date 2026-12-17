@@ -37,7 +37,7 @@ pub enum AuditLogLevel {
 #[serde(rename_all = "camelCase")]
 pub struct AuditLog {
     pub id: i32,
-    #[serde(rename = "Usuario")]
+    #[serde(rename = "Usuario", alias = "usuario", default)]
     pub usuario: Option<LoggedUser>,
     pub alvo_tipo: AuditLogTargetType,
     pub alvo_id: Option<i32>,

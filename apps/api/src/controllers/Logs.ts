@@ -62,8 +62,7 @@ export async function getAllLogs(
       include: [
         {
           association: "Usuario",
-          as: "usuario",
-          attributes: ["id", "nome", "funcao"],
+          attributes: ["id", "nome", "funcao", "usuario"],
           include: [{ association: "local" }],
         },
       ],
@@ -103,8 +102,7 @@ export async function getMercLogs(
       include: [
         {
           association: "Usuario",
-          as: "usuario",
-          attributes: ["id", "nome", "funcao"],
+          attributes: ["id", "nome", "funcao", "usuario"],
           include: [{ association: "local" }],
         },
       ],
@@ -145,8 +143,7 @@ export async function getUserLogs(
       include: [
         {
           association: "Usuario",
-          as: "usuario",
-          attributes: ["id", "nome", "funcao"],
+          attributes: ["id", "nome", "funcao", "usuario"],
           include: [{ association: "local" }],
         },
       ],
@@ -185,8 +182,7 @@ export async function getFabricanteLogs(
       include: [
         {
           association: "Usuario",
-          as: "usuario",
-          attributes: ["id", "nome", "funcao"],
+          attributes: ["id", "nome", "funcao", "usuario"],
           include: [{ association: "local" }],
         },
       ],
@@ -225,8 +221,7 @@ export async function getLojasLog(
       include: [
         {
           association: "Usuario",
-          as: "usuario",
-          attributes: ["id", "nome", "funcao"],
+          attributes: ["id", "nome", "funcao", "usuario"],
           include: [{ association: "local" }],
         },
       ],
