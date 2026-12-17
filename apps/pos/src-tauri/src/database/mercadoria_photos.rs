@@ -73,7 +73,14 @@ pub async fn upload_merc_photo(
         .post(ctx.url(&format!("/photos/mercadorias/{id}")))
         .bearer_auth(ctx.token)
         .multipart(form);
-    request_json(request, "upload_merc_photo", &state, &app).await
+    request_json(
+        request,
+        "upload_merc_photo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -91,7 +98,14 @@ pub async fn upload_key_photo(
         .post(ctx.url(&format!("/photos/mercadorias/key/{merc_key}")))
         .bearer_auth(ctx.token)
         .multipart(form);
-    request_json(request, "upload_key_photo", &state, &app).await
+    request_json(
+        request,
+        "upload_key_photo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -109,7 +123,14 @@ pub async fn get_merc_photos(
         .http_client
         .get(ctx.url(&format!("/photos/mercadorias/{mercadoria_id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_merc_photos", &state, &app).await
+    request_json(
+        request,
+        "get_merc_photos",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -127,7 +148,14 @@ pub async fn get_key_photos(
         .http_client
         .get(ctx.url(&format!("/photos/mercadorias/key/{mercadoria_key}")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_key_photos", &state, &app).await
+    request_json(
+        request,
+        "get_key_photos",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -315,7 +343,14 @@ pub async fn delete_merc_photo(
         .delete(ctx.url(&format!("/photos/mercadorias/{id}")))
         .bearer_auth(ctx.token);
 
-    let body: MercadoriaPhoto = request_json(request, "delete_merc_photo", &state, &app).await?;
+    let body: MercadoriaPhoto = request_json(
+        request,
+        "delete_merc_photo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await?;
 
     delete_cached_photo(body.url.clone(), &app);
 
@@ -353,5 +388,12 @@ pub async fn delete_key_photo(
         .http_client
         .delete(ctx.url(&format!("/photos/mercadorias/key/{id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "delete_key_photo", &state, &app).await
+    request_json(
+        request,
+        "delete_key_photo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }

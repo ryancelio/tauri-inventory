@@ -28,20 +28,41 @@ pub fn offline_db_err(err: impl std::fmt::Display) -> RustApiError {
     }
 }
 
-pub fn get_db_pool(
+/// Returns the local DB pool without checking session state. Only for the
+/// local authentication path (login / re-authentication modal).
+pub(crate) fn get_raw_db_pool(
     state: &tauri::State<'_, AppState>,
 ) -> Result<sqlx::Pool<sqlx::Sqlite>, RustApiError> {
     match state.db.lock().unwrap().clone() {
-        Some(val) => return Ok(val),
-        None => {
-            return Err(RustApiError {
-                code: 500,
-                message: crate::ApiResponse {
-                    response: "Banco de dados local indisponível no momento.".to_string(),
-                },
-            })
-        }
+        Some(val) => Ok(val),
+        None => Err(RustApiError {
+            code: 500,
+            message: crate::ApiResponse {
+                response: "Banco de dados local indisponível no momento.".to_string(),
+            },
+        }),
     }
+}
+
+/// Pool access for authenticated offline data commands. Refuses to serve data
+/// once the offline session is locked or idle-expired, so expiry is enforced
+/// in Rust even if the frontend timer is suspended. Also emits the expiry
+/// event so the UI locks even when no frontend watchdog/poll is running.
+pub fn get_db_pool(
+    state: &tauri::State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<sqlx::Pool<sqlx::Sqlite>, RustApiError> {
+    crate::session::enforce_session(state, app);
+    if crate::session::is_locked_or_expired(state) {
+        return Err(RustApiError {
+            code: 401,
+            message: crate::ApiResponse {
+                response: "Sessão expirada, faça login novamente.".to_string(),
+            },
+        });
+    }
+
+    get_raw_db_pool(state)
 }
 
 pub async fn create_db_connection(app: &AppHandle) -> Result<Pool<Sqlite>, RustApiError> {

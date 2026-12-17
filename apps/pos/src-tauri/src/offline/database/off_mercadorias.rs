@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use sqlx::QueryBuilder;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{
     database::ApiListResponse,
@@ -23,20 +23,20 @@ use crate::{
     AppState, RustApiError,
 };
 
-#[tauri::command]
 pub async fn offline_get_mercadorias(
     filter: MercadoriaFilter,
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<ApiListResponse<Mercadoria>, RustApiError> {
     let mut builder = build_mercadorias_query(&filter, false, false);
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
 
     let query = builder.build_query_as::<SQLiteMercadoria>();
 
     let mercadorias = query.fetch_all(&pool).await.map_err(offline_db_err)?;
 
-    let categorias = offline_get_categorias(&state).await?;
-    let fabricantes = offline_get_fabricantes(&state, None).await?;
+    let categorias = offline_get_categorias(state, app).await?;
+    let fabricantes = offline_get_fabricantes(state, app, None).await?;
 
     let categorias_por_id: HashMap<i32, Categoria> =
         categorias.into_iter().map(|c| (c.id, c)).collect();
@@ -65,10 +65,11 @@ pub async fn offline_get_mercadorias(
 
 pub async fn offline_get_single_mercadoria(
     id: i32,
-    state: &State<'_, AppState>,
     get_all: Option<bool>,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Mercadoria, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
 
     // Por padrão esconde as mercadorias deletadas (espelhando o `paranoid: true`
     // do modelo). `get_all = true` é usado pelos filtros de auditoria, que
@@ -86,17 +87,18 @@ pub async fn offline_get_single_mercadoria(
             .await
             .map_err(offline_db_err)?;
 
-    let fabricante = offline_get_single_fabricante(mercadoria.fabricante_id, state).await?;
-    let categoria = offline_get_single_categoria(mercadoria.categoria_id, state).await?;
+    let fabricante = offline_get_single_fabricante(mercadoria.fabricante_id, state, app).await?;
+    let categoria = offline_get_single_categoria(mercadoria.categoria_id, state, app).await?;
 
     mercadoria.into_mercadoria_com(fabricante, categoria)
 }
 
 pub async fn offline_get_similar_mercs(
     key: i32,
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Vec<SimilarMerc>, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
 
     let sim_mercs: Vec<SQLiteSimilarMerc> = sqlx::query_as(
         r#"SELECT
@@ -156,16 +158,17 @@ WHERE key = ?"#,
 pub async fn offline_get_mercadoria_report(
     mut filter: MercadoriaFilter,
     state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<ApiListResponse<MercadoriaReportResponse>, RustApiError> {
     filter.limit = Some(-1); // No Limit
     let mut builder = build_mercadorias_query(&filter, false, false);
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
 
     let query = builder.build_query_as::<SQLiteMercadoria>();
 
     let mercadorias = query.fetch_all(&pool).await.map_err(offline_db_err)?;
 
-    let fabricantes = offline_get_fabricantes(&state, None).await?;
+    let fabricantes = offline_get_fabricantes(state, app, None).await?;
 
     let fabricantes_por_id: HashMap<i32, Fabricante> =
         fabricantes.into_iter().map(|f| (f.id, f)).collect();
@@ -193,6 +196,7 @@ pub async fn offline_get_mercadoria_report(
 pub async fn offline_get_mercadoria_key_listing(
     query: Option<String>,
     state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Vec<MercadoriaKeyListing>, RustApiError> {
     let mut builder = QueryBuilder::new(
         r#"
@@ -222,7 +226,7 @@ pub async fn offline_get_mercadoria_key_listing(
         "#,
     );
 
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
     builder
         .build_query_as()
         .fetch_all(&pool)
@@ -232,9 +236,10 @@ pub async fn offline_get_mercadoria_key_listing(
 
 pub async fn offline_get_merc_by_key(
     key: i32,
-    state: State<'_, AppState>,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Option<MercadoriaKeyListing>, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
     let merc = sqlx::query_as(
         r#"
 SELECT
@@ -264,8 +269,9 @@ LIMIT 1
 pub async fn offline_get_simple_merc(
     search: &'_ str,
     state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Vec<MercadoriaSimple>, RustApiError> {
-    let pool = get_db_pool(&state)?;
+    let pool = get_db_pool(state, app)?;
 
     sqlx::query_as::<_, MercadoriaSimple>(
         "SELECT id,descricao FROM mercadorias WHERE descricao LIKE ? ORDER BY descricao ASC LIMIT 100",

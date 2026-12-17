@@ -20,7 +20,7 @@ pub async fn get_mercadorias(
     app: AppHandle,
 ) -> Result<ApiListResponse<Mercadoria>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_mercadorias(filter, state).await;
+        return offline_get_mercadorias(filter, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -29,7 +29,14 @@ pub async fn get_mercadorias(
         .get(ctx.url("/mercadorias"))
         .json(&filter)
         .bearer_auth(ctx.token);
-    request_json(request, "get_mercadorias", &state, &app).await
+    request_json(
+        request,
+        "get_mercadorias",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -40,7 +47,7 @@ pub async fn get_single_mercadoria(
     app: AppHandle,
 ) -> Result<Mercadoria, RustApiError> {
     if is_offline(&state) {
-        return offline_get_single_mercadoria(id, &state, get_all).await;
+        return offline_get_single_mercadoria(id, get_all, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -50,7 +57,14 @@ pub async fn get_single_mercadoria(
     }
 
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_single_mercadoria", &state, &app).await
+    request_json(
+        request,
+        "get_single_mercadoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -60,7 +74,7 @@ pub async fn get_mercadoria_report(
     app: AppHandle,
 ) -> Result<ApiListResponse<MercadoriaReportResponse>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_mercadoria_report(filter, &state).await;
+        return offline_get_mercadoria_report(filter, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -69,7 +83,14 @@ pub async fn get_mercadoria_report(
         .get(ctx.url("/mercadorias/relatorio"))
         .bearer_auth(ctx.token)
         .json(&filter);
-    request_json(request, "get_mercadoria_report", &state, &app).await
+    request_json(
+        request,
+        "get_mercadoria_report",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -79,7 +100,7 @@ pub async fn get_mercadoria_key_listing(
     app: AppHandle,
 ) -> Result<Vec<MercadoriaKeyListing>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_mercadoria_key_listing(query, &state).await;
+        return offline_get_mercadoria_key_listing(query, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -89,7 +110,14 @@ pub async fn get_mercadoria_key_listing(
     }
 
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_mercadoria_key_listing", &state, &app).await
+    request_json(
+        request,
+        "get_mercadoria_key_listing",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -99,7 +127,7 @@ pub async fn get_mercadoria_by_key(
     app: AppHandle,
 ) -> Result<Option<MercadoriaKeyListing>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_merc_by_key(key, state).await;
+        return offline_get_merc_by_key(key, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -107,7 +135,14 @@ pub async fn get_mercadoria_by_key(
         .http_client
         .get(ctx.url(&format!("/mercadorias/keys/{key}")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_mercadoria_by_key", &state, &app).await
+    request_json(
+        request,
+        "get_mercadoria_by_key",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -117,7 +152,7 @@ pub async fn get_similar_mercs(
     app: AppHandle,
 ) -> Result<Vec<SimilarMerc>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_similar_mercs(key, state).await;
+        return offline_get_similar_mercs(key, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -125,7 +160,14 @@ pub async fn get_similar_mercs(
         .http_client
         .get(ctx.url(&format!("/mercadorias/similar/{key}")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_similar_mercs", &state, &app).await
+    request_json(
+        request,
+        "get_similar_mercs",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 // #[tauri::command]
@@ -141,7 +183,7 @@ pub async fn get_similar_mercs(
 //         .put(ctx.url(&format!("/mercadorias/similar/all/{key}")))
 //         .bearer_auth(ctx.token)
 //         .json(&mercadoria);
-//     request_json(request, "update_all_similar_mercs", &state, &app).await
+//     request_json(request, "update_all_similar_mercs", &state, &app, ctx.session_generation).await
 // }
 
 #[tauri::command]
@@ -163,7 +205,14 @@ pub async fn update_similar_by_id(
         .put(ctx.url(&format!("/mercadorias/similar/{key}")))
         .bearer_auth(ctx.token)
         .json(&payload);
-    request_json(request, "update_similar_by_id", &state, &app).await
+    request_json(
+        request,
+        "update_similar_by_id",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -179,7 +228,14 @@ pub async fn update_mercadoria(
         .put(ctx.url(&format!("/mercadorias/{id}")))
         .bearer_auth(ctx.token)
         .json(&mercadoria);
-    request_json(request, "update_mercadoria", &state, &app).await
+    request_json(
+        request,
+        "update_mercadoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -194,7 +250,14 @@ pub async fn create_mercadoria(
         .post(ctx.url("/mercadorias"))
         .bearer_auth(ctx.token)
         .json(&mercadoria);
-    request_json(request, "create_mercadoria", &state, &app).await
+    request_json(
+        request,
+        "create_mercadoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -208,7 +271,14 @@ pub async fn delete_mercadoria(
         .http_client
         .delete(ctx.url(&format!("/mercadorias/{id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "delete_mercadoria", &state, &app).await
+    request_json(
+        request,
+        "delete_mercadoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -222,7 +292,14 @@ pub async fn get_mercadorias_simple(
         .http_client
         .get(ctx.url(&format!("/mercadorias/simple?q={search}")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_mercadorias_simple", &state, &app).await
+    request_json(
+        request,
+        "get_mercadorias_simple",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -232,7 +309,7 @@ pub async fn get_mercadorias_simple_log(
     app: AppHandle,
 ) -> Result<Vec<MercadoriaSimple>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_simple_merc(search, &state).await;
+        return offline_get_simple_merc(search, &state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -240,5 +317,12 @@ pub async fn get_mercadorias_simple_log(
         .http_client
         .get(ctx.url(&format!("/mercadorias/simple/log?q={search}")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_mercadorias_simple_log", &state, &app).await
+    request_json(
+        request,
+        "get_mercadorias_simple_log",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }

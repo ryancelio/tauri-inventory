@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{
     models::{
@@ -11,8 +11,11 @@ use crate::{
     AppState, RustApiError,
 };
 
-pub async fn offline_get_grupos(state: &State<'_, AppState>) -> Result<Vec<Grupo>, RustApiError> {
-    let pool = get_db_pool(state)?;
+pub async fn offline_get_grupos(
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<Vec<Grupo>, RustApiError> {
+    let pool = get_db_pool(state, app)?;
 
     let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
         .fetch_all(&pool)

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use sqlx::{QueryBuilder, Sqlite};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{
     database::ApiListResponse,
@@ -92,13 +92,14 @@ pub async fn usuarios_por_id(
 /// da API online.
 async fn query_audit_logs(
     state: &State<'_, AppState>,
+    app: &AppHandle,
     page: &'_ str,
     target: Option<(&'static str, i32)>,
     user_id: Option<i32>,
     action: Option<&'_ str>,
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
-    let pool = get_db_pool(state)?;
+    let pool = get_db_pool(state, app)?;
 
     let page: i64 = page.trim().parse::<i64>().unwrap_or(1).max(1);
     let offset = (page - 1) * LOG_PAGE_LIMIT;
@@ -140,16 +141,18 @@ async fn query_audit_logs(
 
 pub async fn offline_get_all_audit_logs(
     state: &State<'_, AppState>,
+    app: &AppHandle,
     page: &'_ str,
     user_id: Option<i32>,
     action: Option<&'_ str>,
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
-    query_audit_logs(state, page, None, user_id, action, level).await
+    query_audit_logs(state, app, page, None, user_id, action, level).await
 }
 
 pub async fn offline_get_mercadoria_logs(
     state: &State<'_, AppState>,
+    app: &AppHandle,
     page: &'_ str,
     merc_id: i32,
     user_id: Option<i32>,
@@ -158,6 +161,7 @@ pub async fn offline_get_mercadoria_logs(
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     query_audit_logs(
         state,
+        app,
         page,
         Some(("MERCADORIA", merc_id)),
         user_id,
@@ -169,6 +173,7 @@ pub async fn offline_get_mercadoria_logs(
 
 pub async fn offline_get_usuario_logs(
     state: &State<'_, AppState>,
+    app: &AppHandle,
     page: &'_ str,
     user_id_target: i32,
     user_id: Option<i32>,
@@ -177,6 +182,7 @@ pub async fn offline_get_usuario_logs(
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     query_audit_logs(
         state,
+        app,
         page,
         Some(("USUARIO", user_id_target)),
         user_id,
@@ -188,6 +194,7 @@ pub async fn offline_get_usuario_logs(
 
 pub async fn offline_get_fabricante_logs(
     state: &State<'_, AppState>,
+    app: &AppHandle,
     page: &'_ str,
     fabricante_id: i32,
     user_id: Option<i32>,
@@ -196,6 +203,7 @@ pub async fn offline_get_fabricante_logs(
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     query_audit_logs(
         state,
+        app,
         page,
         Some(("FABRICANTE", fabricante_id)),
         user_id,
@@ -206,11 +214,21 @@ pub async fn offline_get_fabricante_logs(
 }
 pub async fn offline_get_loja_logs(
     state: &State<'_, AppState>,
+    app: &AppHandle,
     page: &'_ str,
     loja_id: i32,
     user_id: Option<i32>,
     action: Option<&'_ str>,
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
-    query_audit_logs(state, page, Some(("LOJA", loja_id)), user_id, action, level).await
+    query_audit_logs(
+        state,
+        app,
+        page,
+        Some(("LOJA", loja_id)),
+        user_id,
+        action,
+        level,
+    )
+    .await
 }

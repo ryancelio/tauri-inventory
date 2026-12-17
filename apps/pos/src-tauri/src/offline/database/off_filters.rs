@@ -317,7 +317,10 @@ const MERCADORIA_SORTABLE_COLUMNS: &[&str] = &[
 fn order_by_clause(sort_by: Option<&str>, sort_order: Option<&str>) -> Option<String> {
     let sort_by = sort_by?;
 
-    let direction = if sort_order.map(|s| s.eq_ignore_ascii_case("DESC")).unwrap_or(false) {
+    let direction = if sort_order
+        .map(|s| s.eq_ignore_ascii_case("DESC"))
+        .unwrap_or(false)
+    {
         "DESC"
     } else {
         "ASC"
@@ -414,8 +417,7 @@ pub fn build_mercadorias_query<'args>(
                     FilterNode::Number(n) => {
                         conditions.apply_number_exists(&base_query, "e.estoque", n);
                     }
-                    FilterNode::String(_)
-                    | FilterNode::Enum(_) => {}
+                    FilterNode::String(_) | FilterNode::Enum(_) => {}
                 }
             }
         }
@@ -628,7 +630,11 @@ mod tests {
         let pool = seed_pool().await;
 
         // `estoque1Positivo` marcado na URL → { "1": { gt: 0 } }
-        let ids = ids(&pool, serde_json::json!({ "filter": { "estoque": { "1": { "gt": 0 } } } })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoque": { "1": { "gt": 0 } } } }),
+        )
+        .await;
 
         assert_eq!(ids, vec![1], "só a CAMISETA PRETA tem estoque na loja 1");
     }
@@ -668,7 +674,10 @@ mod tests {
         )
         .await;
 
-        assert!(ids.is_empty(), "exigir estoque numa loja inexistente esvazia a lista");
+        assert!(
+            ids.is_empty(),
+            "exigir estoque numa loja inexistente esvazia a lista"
+        );
     }
 
     #[tokio::test]
@@ -677,7 +686,11 @@ mod tests {
 
         // A loja 3 tem 99 unidades na mercadoria 1, mas a loja está apagada —
         // o `paranoid: true` de `LojasModel`/`EstoqueModel` a esconde.
-        let ids = ids(&pool, serde_json::json!({ "filter": { "estoque": { "3": { "gt": 0 } } } })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoque": { "3": { "gt": 0 } } } }),
+        )
+        .await;
 
         assert!(ids.is_empty());
     }
@@ -691,7 +704,11 @@ mod tests {
             .await
             .expect("falha ao apagar estoque");
 
-        let ids = ids(&pool, serde_json::json!({ "filter": { "estoque": { "1": { "gt": 0 } } } })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoque": { "1": { "gt": 0 } } } }),
+        )
+        .await;
 
         assert!(ids.is_empty());
     }
@@ -707,7 +724,11 @@ mod tests {
         )
         .await;
 
-        assert_eq!(ids.len(), 2, "a chave malformada não pode gerar SQL arbitrário");
+        assert_eq!(
+            ids.len(),
+            2,
+            "a chave malformada não pode gerar SQL arbitrário"
+        );
     }
 
     #[tokio::test]
@@ -715,10 +736,18 @@ mod tests {
         let pool = seed_pool().await;
 
         // Loja 1 tem 5: `gte 10` não casa, `lte 10` casa.
-        let alto = ids(&pool, serde_json::json!({ "filter": { "estoque": { "1": { "gte": 10 } } } })).await;
+        let alto = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoque": { "1": { "gte": 10 } } } }),
+        )
+        .await;
         assert!(alto.is_empty());
 
-        let baixo = ids(&pool, serde_json::json!({ "filter": { "estoque": { "1": { "lte": 10 } } } })).await;
+        let baixo = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoque": { "1": { "lte": 10 } } } }),
+        )
+        .await;
         assert_eq!(baixo, vec![1]);
     }
 
@@ -746,9 +775,8 @@ mod tests {
     #[tokio::test]
     async fn contagem_usa_o_mesmo_filtro_de_estoque() {
         let pool = seed_pool().await;
-        let filter = filter_from_json(
-            serde_json::json!({ "filter": { "estoque": { "2": { "gt": 0 } } } }),
-        );
+        let filter =
+            filter_from_json(serde_json::json!({ "filter": { "estoque": { "2": { "gt": 0 } } } }));
 
         let (count,): (i32,) = build_mercadorias_query(&filter, true, false)
             .build_query_as()
@@ -767,13 +795,25 @@ mod tests {
 
         // Mercadoria 1: 5 (loja 1) + 7 (loja 2) = 12; mercadoria 2 não tem
         // nenhuma linha em `estoques`, então total 0.
-        let alto = ids(&pool, serde_json::json!({ "filter": { "estoqueTotal": { "gte": 12 } } })).await;
+        let alto = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoqueTotal": { "gte": 12 } } }),
+        )
+        .await;
         assert_eq!(alto, vec![1]);
 
-        let nenhum = ids(&pool, serde_json::json!({ "filter": { "estoqueTotal": { "gte": 13 } } })).await;
+        let nenhum = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoqueTotal": { "gte": 13 } } }),
+        )
+        .await;
         assert!(nenhum.is_empty(), "nenhuma mercadoria passa de 12");
 
-        let zerado = ids(&pool, serde_json::json!({ "filter": { "estoqueTotal": { "lt": 1 } } })).await;
+        let zerado = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoqueTotal": { "lt": 1 } } }),
+        )
+        .await;
         assert_eq!(zerado, vec![2], "mercadoria sem estoque tem total 0");
     }
 
@@ -783,9 +823,16 @@ mod tests {
 
         // A loja 3 tem 99 unidades na mercadoria 1, mas tanto a linha de
         // estoque quanto a loja estão soft-deleted — não podem entrar na soma.
-        let ids = ids(&pool, serde_json::json!({ "filter": { "estoqueTotal": { "gte": 100 } } })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoqueTotal": { "gte": 100 } } }),
+        )
+        .await;
 
-        assert!(ids.is_empty(), "o estoque da loja apagada não conta no total");
+        assert!(
+            ids.is_empty(),
+            "o estoque da loja apagada não conta no total"
+        );
     }
 
     #[tokio::test]
@@ -797,7 +844,11 @@ mod tests {
             serde_json::json!({ "filter": { "estoqueTotal": { "gte": 12 }, "estoque": { "1": { "gte": 5 } } } }),
         )
         .await;
-        assert_eq!(ok, vec![1], "total 12 E loja 1 com 5: as duas condições seguram");
+        assert_eq!(
+            ok,
+            vec![1],
+            "total 12 E loja 1 com 5: as duas condições seguram"
+        );
 
         let vazio = ids(
             &pool,
@@ -810,7 +861,8 @@ mod tests {
     #[tokio::test]
     async fn contagem_usa_o_filtro_de_estoque_total() {
         let pool = seed_pool().await;
-        let filter = filter_from_json(serde_json::json!({ "filter": { "estoqueTotal": { "gte": 12 } } }));
+        let filter =
+            filter_from_json(serde_json::json!({ "filter": { "estoqueTotal": { "gte": 12 } } }));
 
         let (count,): (i32,) = build_mercadorias_query(&filter, true, false)
             .build_query_as()
@@ -825,7 +877,11 @@ mod tests {
     async fn filtro_de_estoque_total_vazio_nao_gera_clausula() {
         let pool = seed_pool().await;
 
-        let ids = ids(&pool, serde_json::json!({ "filter": { "estoqueTotal": {} } })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "filter": { "estoqueTotal": {} } }),
+        )
+        .await;
 
         assert_eq!(ids.len(), 2, "sem operador não há predicado a aplicar");
     }
@@ -856,11 +912,19 @@ mod tests {
         let pool = seed_pool().await;
 
         // Loja 1: mercadoria 1 tem 5, a 2 não tem linha (total 0 na loja).
-        let desc = ids(&pool, serde_json::json!({ "sortBy": "estoque.1", "sortOrder": "DESC" })).await;
+        let desc = ids(
+            &pool,
+            serde_json::json!({ "sortBy": "estoque.1", "sortOrder": "DESC" }),
+        )
+        .await;
         assert_eq!(desc, vec![1, 2]);
 
         // Loja 3 está apagada → todo mundo empatado em 0, desempate por id.
-        let loja_apagada = ids(&pool, serde_json::json!({ "sortBy": "estoque.3", "sortOrder": "DESC" })).await;
+        let loja_apagada = ids(
+            &pool,
+            serde_json::json!({ "sortBy": "estoque.3", "sortOrder": "DESC" }),
+        )
+        .await;
         assert_eq!(loja_apagada, vec![1, 2]);
     }
 
@@ -868,7 +932,11 @@ mod tests {
     async fn ordena_por_coluna_comum() {
         let pool = seed_pool().await;
 
-        let ids = ids(&pool, serde_json::json!({ "sortBy": "descricao", "sortOrder": "ASC" })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "sortBy": "descricao", "sortOrder": "ASC" }),
+        )
+        .await;
 
         assert_eq!(ids, vec![2, 1], "BRANCA vem antes de PRETA");
     }
@@ -880,7 +948,13 @@ mod tests {
         // Antes disso, qualquer `sort_by` ia direto para o SQL: `estoque`
         // (que deixou de ser coluna) e `senha` (coluna que não existe em
         // `mercadorias`) derrubavam a listagem com erro do SQLite.
-        for sort_by in ["estoque", "senha", "id; DROP TABLE mercadorias", "estoqueJson", ""] {
+        for sort_by in [
+            "estoque",
+            "senha",
+            "id; DROP TABLE mercadorias",
+            "estoqueJson",
+            "",
+        ] {
             let ids = ids(
                 &pool,
                 serde_json::json!({ "sortBy": sort_by, "sortOrder": "DESC" }),
@@ -898,7 +972,11 @@ mod tests {
         for sort_by in ["estoque.abc", "estoque.-1", "estoque.", "estoque.1 OR 1=1"] {
             let ids = ids(&pool, serde_json::json!({ "sortBy": sort_by })).await;
 
-            assert_eq!(ids.len(), 2, "sortBy {sort_by:?} não pode virar SQL arbitrário");
+            assert_eq!(
+                ids.len(),
+                2,
+                "sortBy {sort_by:?} não pode virar SQL arbitrário"
+            );
         }
     }
 
@@ -917,15 +995,26 @@ mod tests {
 
         // Mercadorias 2 e 3 empatam em total 0; sem desempate a ordem entre
         // elas não é garantida e a paginação poderia pular/repetir linhas.
-        let ids = ids(&pool, serde_json::json!({ "sortBy": "estoqueTotal", "sortOrder": "ASC" })).await;
+        let ids = ids(
+            &pool,
+            serde_json::json!({ "sortBy": "estoqueTotal", "sortOrder": "ASC" }),
+        )
+        .await;
 
-        assert_eq!(ids, vec![2, 3, 1], "0, 0 e 12 — os dois zeros empatados por id");
+        assert_eq!(
+            ids,
+            vec![2, 3, 1],
+            "0, 0 e 12 — os dois zeros empatados por id"
+        );
     }
 
     #[test]
     fn clausula_de_ordenacao_por_estoque_e_correlacionada() {
         let total = order_by_clause(Some("estoqueTotal"), Some("DESC")).expect("ordenável");
-        assert!(total.starts_with("ORDER BY (SELECT COALESCE(SUM(e.estoque), 0)"), "{total}");
+        assert!(
+            total.starts_with("ORDER BY (SELECT COALESCE(SUM(e.estoque), 0)"),
+            "{total}"
+        );
         assert!(total.contains("e.mercadoriaId = mercadorias.id"), "{total}");
         assert!(total.ends_with(" DESC"), "{total}");
 
@@ -933,7 +1022,14 @@ mod tests {
         assert!(por_loja.contains("AND e.lojaId = 2"), "{por_loja}");
         assert!(por_loja.ends_with(" ASC"), "{por_loja}");
 
-        assert_eq!(order_by_clause(Some("descricao"), None), Some("ORDER BY descricao ASC".into()));
-        assert_eq!(order_by_clause(None, Some("DESC")), None, "sem sortBy não há ORDER BY");
+        assert_eq!(
+            order_by_clause(Some("descricao"), None),
+            Some("ORDER BY descricao ASC".into())
+        );
+        assert_eq!(
+            order_by_clause(None, Some("DESC")),
+            None,
+            "sem sortBy não há ORDER BY"
+        );
     }
 }

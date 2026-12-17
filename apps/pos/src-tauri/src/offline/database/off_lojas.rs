@@ -1,5 +1,5 @@
 use sqlx::Sqlite;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{
     models::loja::{Loja, SQLiteLoja},
@@ -7,8 +7,11 @@ use crate::{
     AppState, RustApiError,
 };
 
-pub async fn offline_get_lojas(state: &State<'_, AppState>) -> Result<Vec<Loja>, RustApiError> {
-    let pool = get_db_pool(state)?;
+pub async fn offline_get_lojas(
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<Vec<Loja>, RustApiError> {
+    let pool = get_db_pool(state, app)?;
 
     let lojas = sqlx::query_as::<Sqlite, SQLiteLoja>("SELECT * FROM lojas WHERE deletedAt IS NULL")
         .fetch_all(&pool)

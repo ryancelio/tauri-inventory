@@ -11,14 +11,14 @@ pub async fn get_grupos(
     app: AppHandle,
 ) -> Result<Vec<Grupo>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_grupos(&state).await;
+        return offline_get_grupos(&state, &app).await;
     }
     let ctx = ApiCtx::new(&app, &state)?;
     let request = state
         .http_client
         .get(ctx.url("/grupos"))
         .bearer_auth(ctx.token);
-    request_json(request, "get_grupos", &state, &app).await
+    request_json(request, "get_grupos", &state, &app, ctx.session_generation).await
 }
 
 #[tauri::command]
@@ -33,7 +33,14 @@ pub async fn create_grupo(
         .post(ctx.url("/grupos"))
         .bearer_auth(ctx.token)
         .json(&grupo);
-    request_json(request, "create_grupo", &state, &app).await
+    request_json(
+        request,
+        "create_grupo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -49,7 +56,14 @@ pub async fn update_grupo(
         .put(ctx.url(&format!("/grupos/{id}")))
         .bearer_auth(ctx.token)
         .json(&grupo);
-    request_json(request, "update_grupo", &state, &app).await
+    request_json(
+        request,
+        "update_grupo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -63,5 +77,12 @@ pub async fn delete_grupo(
         .http_client
         .delete(ctx.url(&format!("/grupos/{id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "delete_grupo", &state, &app).await
+    request_json(
+        request,
+        "delete_grupo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }

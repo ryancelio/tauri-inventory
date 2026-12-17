@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
-import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, User } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, LogOut, User } from "lucide-react";
 import type { UsuarioLogado } from "@tauri-inventory/types";
 import {
+  apiLogOut,
   apiLogin,
   expireSession,
   getSessionStatus,
@@ -11,16 +12,17 @@ import {
   touchSession,
   type SessionStatus,
 } from "../api/apiHelper";
+import { router } from "../Routes/Routers/routes";
 
 /** How long the user may be idle before the UI locks. */
 const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 /** Don't update the activity timestamp more than once per second. */
 const ACTIVITY_SAMPLE_MS = 1_000;
-/** Don't ask Rust to refresh on every mouse move. */
-const TOUCH_THROTTLE_MS = 60_000;
+/** Don't ask Rust to refresh/record activity more than this often. */
+const TOUCH_THROTTLE_MS = 5_000;
 const WATCHDOG_INTERVAL_MS = 30_000;
-/** Refresh proactively when the token is this close to expiring. */
-const REFRESH_MARGIN_MS = 60_000;
+/** Refresh proactively when the token is this close to expiring (matches Rust). */
+const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const SYNC_INTERVAL_MS = 5_000;
 
 const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
@@ -65,6 +67,7 @@ export default function SessionGuard({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const userRef = useRef<UsuarioLogado | null>(null);
   const lockedRef = useRef(locked);
@@ -80,14 +83,19 @@ export default function SessionGuard({
   userRef.current = user;
   lockedRef.current = locked;
 
+  const lockUi = useCallback(() => {
+    lockedRef.current = true;
+    onLockedChange(true);
+  }, [onLockedChange]);
+
   const applyStatus = useCallback(
     (status: SessionStatus) => {
       if (status.idleTimeoutMs > 0) {
         idleTimeoutRef.current = status.idleTimeoutMs;
       }
-      if (status.locked) onLockedChange(true);
+      if (status.locked) lockUi();
     },
-    [onLockedChange],
+    [lockUi],
   );
 
   // Keep the user in sync so the modal can render the username and so a
@@ -115,6 +123,7 @@ export default function SessionGuard({
       applyStatus(status);
 
       if (!currentUser) {
+        lockedRef.current = false;
         onLockedChange(false);
       }
     } catch (e) {
@@ -130,7 +139,9 @@ export default function SessionGuard({
     return () => window.clearInterval(interval);
   }, [syncSession]);
 
-  // Rust emits this whenever a request receives a 401.
+  // Rust emits this whenever a request receives a 401 or the local session
+  // expires. Verify the current status instead of trusting the event alone so
+  // a late event from an old session cannot re-lock a freshly re-auth session.
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
@@ -138,16 +149,24 @@ export default function SessionGuard({
     (async () => {
       unlisten = await listen("SESSION://expired", () => {
         if (!active) return;
-        onLockedChange(true);
-        // Make sure the modal has a username even if the initial sync was
-        // still in flight when the session expired.
-        void getUserData()
-          .then((currentUser) => {
-            if (!active || !currentUser) return;
-            userRef.current = currentUser;
-            setUser(currentUser);
+        const epoch = sessionEpochRef.current;
+        void getSessionStatus()
+          .then((status) => {
+            if (!active || sessionEpochRef.current !== epoch) return;
+            applyStatus(status);
+            if (!status.locked) return;
+
+            // Make sure the modal has a username even if the initial sync was
+            // still in flight when the session expired.
+            return getUserData().then((currentUser) => {
+              if (!active || sessionEpochRef.current !== epoch || !currentUser) return;
+              userRef.current = currentUser;
+              setUser(currentUser);
+            });
           })
-          .catch(() => {});
+          .catch((e) => {
+            console.error("Falha ao processar expiração de sessão:", e);
+          });
       });
     })();
 
@@ -155,7 +174,7 @@ export default function SessionGuard({
       active = false;
       unlisten?.();
     };
-  }, [onLockedChange]);
+  }, [applyStatus]);
 
   // Real user input only. Route changes and background API calls do not count.
   useEffect(() => {
@@ -168,8 +187,7 @@ export default function SessionGuard({
       // Input arriving after the idle window has elapsed must not revive the
       // session. Lock immediately instead of waiting for the next tick.
       if (now - lastActivityRef.current >= idleTimeoutRef.current) {
-        lockedRef.current = true;
-        onLockedChange(true);
+        lockUi();
         void expireSession().catch(() => {});
         return;
       }
@@ -207,7 +225,7 @@ export default function SessionGuard({
         window.removeEventListener(type, recordActivity, { capture: true });
       }
     };
-  }, [applyStatus, onLockedChange]);
+  }, [applyStatus, lockUi]);
 
   // Idle watchdog + near-expiry refresh. Keeps the token alive while there is
   // recent activity, and locks exactly when the idle timeout is reached.
@@ -237,34 +255,27 @@ export default function SessionGuard({
           return;
         }
 
-        if (status.idleTimeoutMs > 0) {
-          idleTimeoutRef.current = status.idleTimeoutMs;
-        }
-
-        if (status.locked) {
-          onLockedChange(true);
-          return;
-        }
+        applyStatus(status);
+        if (status.locked) return;
 
         const now = Date.now();
         if (now - lastActivityRef.current >= idleTimeoutRef.current) {
-          lockedRef.current = true;
+          lockUi();
           await expireSession().catch(() => {});
-          if (!cancelled) onLockedChange(true);
           return;
         }
 
+        // Online only: offline sessions have no JWT to refresh. Calling
+        // touch_session from the watchdog when idle would also be noisy and
+        // must never extend an idle session without real user input.
         if (
+          !status.offline &&
           status.expiresAt !== null &&
           now >= status.expiresAt - REFRESH_MARGIN_MS
         ) {
           const fresh = await touchSession(lastActivityRef.current);
-          if (
-            !cancelled &&
-            sessionEpochRef.current === epoch &&
-            fresh.locked
-          ) {
-            onLockedChange(true);
+          if (!cancelled && sessionEpochRef.current === epoch) {
+            applyStatus(fresh);
           }
         }
       } catch (e) {
@@ -288,7 +299,7 @@ export default function SessionGuard({
       window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
-  }, [applyStatus, onLockedChange]);
+  }, [applyStatus, lockUi]);
 
   const wasLockedRef = useRef(locked);
   useEffect(() => {
@@ -307,7 +318,7 @@ export default function SessionGuard({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!user || submitting) return;
+    if (!user || submitting || loggingOut) return;
 
     if (!password) {
       setError("Digite sua senha para continuar.");
@@ -326,11 +337,34 @@ export default function SessionGuard({
       lastActivityRef.current = Date.now();
       lastTouchRef.current = 0;
       sessionEpochRef.current += 1;
+      lockedRef.current = false;
       onLockedChange(false);
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (!user || submitting || loggingOut) return;
+    setLoggingOut(true);
+    setError(null);
+    try {
+      await apiLogOut();
+    } catch (e) {
+      console.error("Falha ao sair da sessão expirada:", e);
+      // Continue with local cleanup/navigation so the user is not stuck.
+    } finally {
+      sessionEpochRef.current += 1;
+      setUser(null);
+      userRef.current = null;
+      setPassword("");
+      setShowPassword(false);
+      lockedRef.current = false;
+      onLockedChange(false);
+      setLoggingOut(false);
+      await router.navigate("/", { replace: true });
     }
   };
 
@@ -403,7 +437,7 @@ export default function SessionGuard({
                   setPassword(e.target.value);
                   setError(null);
                 }}
-                disabled={submitting}
+                disabled={submitting || loggingOut}
                 autoFocus
                 autoComplete="current-password"
                 placeholder=" "
@@ -429,7 +463,7 @@ export default function SessionGuard({
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 tabIndex={-1}
-                disabled={submitting}
+                disabled={submitting || loggingOut}
                 aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
                 className="absolute right-3.5 text-slate-400 hover:text-slate-600 focus:outline-none disabled:opacity-60"
               >
@@ -451,7 +485,7 @@ export default function SessionGuard({
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || loggingOut}
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 font-semibold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {submitting ? (
@@ -465,8 +499,29 @@ export default function SessionGuard({
           </button>
         </form>
 
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={submitting || loggingOut}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-2.5 font-medium text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {loggingOut ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                <span>Saindo...</span>
+              </>
+            ) : (
+              <>
+                <LogOut className="size-4" />
+                <span>Sair e ir para login</span>
+              </>
+            )}
+          </button>
+        </div>
+
         <p className="mt-4 text-center text-xs text-slate-400">
-          Seus dados não salvos permanecem nesta tela.
+          Entrar novamente mantém seus dados não salvos nesta tela. Sair descarta a sessão atual.
         </p>
       </div>
     </div>,

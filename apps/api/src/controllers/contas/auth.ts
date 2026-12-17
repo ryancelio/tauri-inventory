@@ -31,17 +31,22 @@ function issueSessionToken(user: UsuarioLogado, authTimeMs: number, secret: stri
     absoluteExpiresAt,
   );
 
-  // `expiresIn` is in seconds. Never sign a token that is already expired.
-  const ttlSeconds = Math.max(1, Math.floor((expiresAt - now) / 1000));
+  // Put `exp` directly in the payload (and sign without `expiresIn`) so the
+  // token never overshoots the cap due to jsonwebtoken re-reading the clock.
+  const expSeconds = Math.floor(expiresAt / 1000);
+  const nowSeconds = Math.floor(now / 1000);
+  if (expSeconds <= nowSeconds) return null;
 
-  const payload: SessionClaims = {
+  const payload: SessionClaims & { exp: number; iat: number } = {
     ...user,
     authTime: Math.floor(authTimeMs / 1000),
+    iat: nowSeconds,
+    exp: expSeconds,
   };
 
-  const token = jwt.sign(payload, secret, { expiresIn: ttlSeconds });
+  const token = jwt.sign(payload, secret);
 
-  return { token, expiresAt, sessionExpiresAt: absoluteExpiresAt };
+  return { token, expiresAt: expSeconds * 1000, sessionExpiresAt: absoluteExpiresAt };
 }
 
 function missingSecret(res: Response) {
@@ -91,6 +96,11 @@ export const login = async (
     if (!secret || secret === "") return missingSecret(res);
 
     const session = issueSessionToken(payload, Date.now(), secret);
+    if (!session) {
+      return res.status(500).json({
+        response: "Erro interno, entre em contato com um administrador",
+      });
+    }
 
     return res.status(200).json({
       ...session,
@@ -160,6 +170,12 @@ export const refresh = async (req: Request, res: Response) => {
     };
 
     const session = issueSessionToken(user, authTimeMs, secret);
+    if (!session) {
+      return res.status(401).json({
+        response: "Sessão expirada, faça login novamente.",
+        code: "SESSION_EXPIRED",
+      });
+    }
 
     return res.status(200).json({
       ...session,

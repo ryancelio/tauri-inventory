@@ -27,7 +27,7 @@ app.use("/mercadorias", requiresAuth, mercadoriaRouter);
 app.use("/fabricantes", requiresAuth, fabricanteRouter);
 app.use("/categorias", requiresAuth, categoriaRouter);
 app.use("/grupos", requiresAuth, grupoRouter);
-app.use("/usuarios", requiresAuth, usuarioRouter);
+app.use("/usuarios", usuarioRouter);
 app.use("/atributos", requiresAuth, atributosRouter);
 app.use("/logs", logsRouter);
 app.use("/lojas", requiresAuth, lojasRouter);

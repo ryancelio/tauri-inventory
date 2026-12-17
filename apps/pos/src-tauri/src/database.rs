@@ -25,13 +25,22 @@ pub struct ApiListResponse<T> {
 pub struct ApiCtx {
     pub api_url: String,
     pub token: String,
+    /// Generation of the session the token belongs to. A 401 is only allowed
+    /// to lock the session if this is still the current generation.
+    pub session_generation: u64,
 }
 
 impl ApiCtx {
     pub fn new(app: &AppHandle, state: &State<'_, AppState>) -> Result<Self, RustApiError> {
+        // Refuse to issue requests for an idle/absolute-expired session even if
+        // the frontend watchdog was throttled or suspended.
+        crate::session::enforce_session(state, app);
+        let (token, session_generation) = crate::session::current_token_and_generation(state)?;
+
         Ok(Self {
             api_url: crate::config::api_url::get_api_url(app)?,
-            token: get_token(state)?,
+            token,
+            session_generation,
         })
     }
 
@@ -64,18 +73,6 @@ pub fn require_online(state: &State<'_, AppState>) -> Result<(), RustApiError> {
         });
     }
     Ok(())
-}
-
-fn get_token(state: &State<'_, AppState>) -> Result<String, RustApiError> {
-    match state.jws_token.lock().unwrap().clone() {
-        Some(val) => Ok(val),
-        None => Err(RustApiError {
-            code: 403,
-            message: ApiResponse {
-                response: "Usuario não autenticado".to_string(),
-            },
-        }),
-    }
 }
 
 pub async fn try_connection(
@@ -156,16 +153,19 @@ pub async fn request_json<T: DeserializeOwned>(
     identifier: &str,
     state: &State<'_, AppState>,
     app: &AppHandle,
+    session_generation: u64,
 ) -> Result<T, RustApiError> {
     let response = try_connection(request, identifier, state, app).await?;
     let result = get_body(app, response, identifier).await;
 
     // Any 401 from a protected request means the access token is no longer
     // accepted (expired, invalid, or the session hit the 8h limit). Lock the
-    // session centrally so no command has to remember to handle it.
+    // session centrally, but only when the request belongs to the current
+    // session generation: a late 401 from a pre-refresh/pre-login request must
+    // not lock a freshly authenticated session.
     if let Err(ref e) = result {
         if e.code == 401 {
-            crate::session::lock_session(state, app);
+            crate::session::lock_session_if_generation(state, app, session_generation);
         }
     }
 

@@ -12,7 +12,7 @@ pub async fn get_fabricantes(
     get_deleted: Option<bool>,
 ) -> Result<Vec<Fabricante>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_fabricantes(&state, get_deleted).await;
+        return offline_get_fabricantes(&state, &app, get_deleted).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -22,7 +22,14 @@ pub async fn get_fabricantes(
     }
 
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_fabricantes", &state, &app).await
+    request_json(
+        request,
+        "get_fabricantes",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -41,7 +48,14 @@ pub async fn get_fabricante_mercadoria_count(
         .http_client
         .get(ctx.url(&format!("/fabricantes/{id}/mercadorias/count")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_fabricante_mercadoria_count", &state, &app).await
+    request_json(
+        request,
+        "get_fabricante_mercadoria_count",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -56,7 +70,14 @@ pub async fn criar_fabricante(
         .post(ctx.url("/fabricantes"))
         .bearer_auth(ctx.token)
         .json(&fabricante);
-    request_json(request, "criar_fabricante", &state, &app).await
+    request_json(
+        request,
+        "criar_fabricante",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -72,7 +93,14 @@ pub async fn editar_fabricante(
         .put(ctx.url(&format!("/fabricantes/{id}")))
         .bearer_auth(ctx.token)
         .json(&fabricante);
-    request_json(request, "editar_fabricante", &state, &app).await
+    request_json(
+        request,
+        "editar_fabricante",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -86,7 +114,14 @@ pub async fn deletar_fabricante(
         .http_client
         .delete(ctx.url(&format!("/fabricantes/{id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "deletar_fabricante", &state, &app).await
+    request_json(
+        request,
+        "deletar_fabricante",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -101,7 +136,14 @@ pub async fn reassign_fabricante(
         .http_client
         .delete(ctx.url(&format!("/fabricantes/{old_fab_id}/reassign/{new_fab_id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "reassign_fabricante", &state, &app).await
+    request_json(
+        request,
+        "reassign_fabricante",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -115,5 +157,12 @@ pub async fn cascade_delete_fab(
         .http_client
         .delete(ctx.url(&format!("/fabricantes/{fab_id}/cascade")))
         .bearer_auth(ctx.token);
-    request_json(request, "cascade_delete_fab", &state, &app).await
+    request_json(
+        request,
+        "cascade_delete_fab",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }

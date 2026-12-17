@@ -25,9 +25,22 @@ pub async fn set_offline_mode(
 
     let mut db = state.db.lock().unwrap();
     *db = pool;
+    drop(db);
 
-    {
-        state.is_offline_mode.store(val, Ordering::Relaxed);
+    let was_offline = state.is_offline_mode.swap(val, Ordering::SeqCst);
+
+    if val != was_offline {
+        if val {
+            // Online -> offline: keep the authenticated user working, but
+            // drop the JWT (and its 8h cap) and continue as an offline session
+            // with the remaining idle window.
+            crate::session::convert_online_to_offline(&state, &app);
+        } else {
+            // Offline -> online: there is no online token, so force a clean
+            // logout. The reconnect flow navigates to the login page and the
+            // next login obtains a fresh online JWT.
+            crate::session::clear_session(&state);
+        }
     }
 
     Ok(ApiResponse {

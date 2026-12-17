@@ -1,3 +1,5 @@
+use tauri::AppHandle;
+
 use crate::{
     models::fabricante::{Fabricante, SQLiteFabricante},
     offline::database::{get_db_pool, offline_db_err},
@@ -6,9 +8,10 @@ use crate::{
 
 pub async fn offline_get_fabricantes(
     state: &tauri::State<'_, crate::AppState>,
+    app: &AppHandle,
     get_deleted: Option<bool>,
 ) -> Result<Vec<Fabricante>, RustApiError> {
-    let pool = get_db_pool(state)?;
+    let pool = get_db_pool(state, app)?;
 
     // Por padrão esconde os fabricantes deletados (model `paranoid: true`).
     // `get_deleted = true` é usado pelos filtros de auditoria.
@@ -29,8 +32,9 @@ pub async fn offline_get_fabricantes(
 pub async fn offline_get_single_fabricante(
     id: i32,
     state: &tauri::State<'_, crate::AppState>,
+    app: &AppHandle,
 ) -> Result<Fabricante, RustApiError> {
-    let pool = get_db_pool(state)?;
+    let pool = get_db_pool(state, app)?;
 
     let fabricante: SQLiteFabricante = sqlx::query_as("SELECT * FROM fabricantes WHERE id = ?")
         .bind(id)

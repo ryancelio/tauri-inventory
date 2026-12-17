@@ -11,7 +11,7 @@ pub async fn get_atributos(
     app: AppHandle,
 ) -> Result<Vec<Atributo>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_atributos(&state).await;
+        return offline_get_atributos(&state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -19,7 +19,14 @@ pub async fn get_atributos(
         .http_client
         .get(ctx.url("/atributos"))
         .bearer_auth(ctx.token);
-    request_json(request, "get_atributos", &state, &app).await
+    request_json(
+        request,
+        "get_atributos",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -34,7 +41,14 @@ pub async fn create_atributo(
         .post(ctx.url("/atributos"))
         .json(&atributo)
         .bearer_auth(ctx.token);
-    request_json(request, "create_atributo", &state, &app).await
+    request_json(
+        request,
+        "create_atributo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -50,7 +64,14 @@ pub async fn update_atributo(
         .put(ctx.url(&format!("/atributos/{id}")))
         .json(&atributo)
         .bearer_auth(ctx.token);
-    request_json(request, "update_atributo", &state, &app).await
+    request_json(
+        request,
+        "update_atributo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -64,5 +85,12 @@ pub async fn delete_atributo(
         .http_client
         .delete(ctx.url(&format!("/atributos/{id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "delete_atributo", &state, &app).await
+    request_json(
+        request,
+        "delete_atributo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }

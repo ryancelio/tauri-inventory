@@ -5,7 +5,7 @@ use crate::{
     models::usuarios::{
         LoggedUser, SQLiteLoggedUser, SQLiteUsuarioListing, UsuarioListFilter, UsuarioListing,
     },
-    offline::database::{get_db_pool, offline_db_err},
+    offline::database::{get_db_pool, get_raw_db_pool, offline_db_err},
     AppState, RustApiError,
 };
 
@@ -53,35 +53,43 @@ pub async fn offline_login(
     senha: String,
     state: &tauri::State<'_, AppState>,
 ) -> Result<LoggedUser, RustApiError> {
-    let pool = get_db_pool(state)?;
+    let pool = get_raw_db_pool(state)?;
+    offline_login_with_pool(&pool, usuario, senha).await
+}
 
-    let user_response: (String, String) =
-        match sqlx::query_as("SELECT usuario, senhaHash FROM usuarios WHERE usuario = ?")
-            .bind(usuario)
-            .fetch_optional(&pool)
-            .await
-        {
-            Ok(val) => match val {
-                Some(val) => val,
-                None => {
-                    return Err(RustApiError {
-                        code: 400,
-                        message: crate::ApiResponse {
-                            response: "Usuario/Senha Inválidos".to_string(),
-                        },
-                    })
-                }
-            },
-            Err(e) => {
-                println!("Erro ao ler usuarios para login: {e}");
+async fn offline_login_with_pool(
+    pool: &sqlx::Pool<sqlx::Sqlite>,
+    usuario: String,
+    senha: String,
+) -> Result<LoggedUser, RustApiError> {
+    let user_response: (String, String) = match sqlx::query_as(
+        "SELECT usuario, senhaHash FROM usuarios WHERE usuario = ? AND ativo = 1 AND deletedAt IS NULL",
+    )
+    .bind(usuario)
+    .fetch_optional(pool)
+    .await
+    {
+        Ok(val) => match val {
+            Some(val) => val,
+            None => {
                 return Err(RustApiError {
-                    code: 500,
+                    code: 400,
                     message: crate::ApiResponse {
-                        response: "Erro interno ao conectar ao banco de dados local.".to_string(),
+                        response: "Usuario/Senha Inválidos".to_string(),
                     },
-                });
+                })
             }
-        };
+        },
+        Err(e) => {
+            println!("Erro ao ler usuarios para login: {e}");
+            return Err(RustApiError {
+                code: 500,
+                message: crate::ApiResponse {
+                    response: "Erro interno ao conectar ao banco de dados local.".to_string(),
+                },
+            });
+        }
+    };
     let hash = user_response.1.clone();
     let valid_pass = match tokio::task::spawn_blocking(move || verify(senha, &hash)).await {
         Ok(Ok(val)) => val,
@@ -99,12 +107,12 @@ pub async fn offline_login(
     if valid_pass {
         // `USUARIOS_SELECT` traz a loja já aninhada; `fetch_optional` em vez de
         // `fetch_one` para não estourar com `RowNotFound` se o usuário for
-        // apagado entre a checagem da senha e esta query.
+        // desativado/apagado entre a checagem da senha e esta query.
         let logged_user = match sqlx::query_as::<Sqlite, SQLiteLoggedUser>(&format!(
-            "{USUARIOS_SELECT}WHERE usuarios.usuario = ?"
+            "{USUARIOS_SELECT}WHERE usuarios.usuario = ? AND usuarios.ativo = 1 AND usuarios.deletedAt IS NULL"
         ))
         .bind(user_response.0)
-        .fetch_optional(&pool)
+        .fetch_optional(pool)
         .await
         {
             Ok(Some(val)) => val,
@@ -139,10 +147,11 @@ pub async fn offline_login(
 
 pub async fn offline_get_usuarios(
     state: &tauri::State<'_, AppState>,
+    app: &tauri::AppHandle,
     get_deleted: Option<bool>,
     filter: Option<UsuarioListFilter>,
 ) -> Result<Vec<UsuarioListing>, RustApiError> {
-    let db = get_db_pool(state)?;
+    let db = get_db_pool(state, app)?;
 
     let mut qb = QueryBuilder::<Sqlite>::new(USUARIOS_SELECT);
 
@@ -557,6 +566,35 @@ mod tests {
         let err = UsuarioListing::try_from(rows.into_iter().next().unwrap())
             .expect_err("função desconhecida no banco local deve virar erro, não panic");
         assert_eq!(err.code, 500);
+    }
+
+    #[tokio::test]
+    async fn offline_login_rejeita_inativo_e_excluido() {
+        let pool = seed_pool().await;
+        let hash = bcrypt::hash("segredo", 4).expect("falha ao gerar hash de teste");
+
+        sqlx::query("UPDATE usuarios SET senhaHash = ? WHERE id IN (1, 4, 5)")
+            .bind(hash)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let valido = offline_login_with_pool(&pool, "ana".into(), "segredo".into())
+            .await
+            .expect("usuário ativo deve conseguir entrar offline");
+        assert_eq!(valido.id, 1);
+
+        for inativo_ou_excluido in ["dan", "eva"] {
+            let err = offline_login_with_pool(&pool, inativo_ou_excluido.into(), "segredo".into())
+                .await
+                .expect_err("inativo/excluído não deve entrar offline");
+            assert_eq!(err.code, 400);
+        }
+
+        let err = offline_login_with_pool(&pool, "ana".into(), "errada".into())
+            .await
+            .expect_err("senha errada não deve entrar");
+        assert_eq!(err.code, 400);
     }
 
     #[tokio::test]

@@ -17,7 +17,7 @@ pub async fn get_usuarios(
     filter: Option<UsuarioListFilter>,
 ) -> Result<Vec<UsuarioListing>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_usuarios(&state, get_deleted, filter).await;
+        return offline_get_usuarios(&state, &app, get_deleted, filter).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -31,7 +31,14 @@ pub async fn get_usuarios(
         request = request.json(&fltr);
     }
 
-    request_json(request, "get_usuarios", &state, &app).await
+    request_json(
+        request,
+        "get_usuarios",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -46,7 +53,14 @@ pub async fn criar_usuario(
         .post(ctx.url("/usuarios"))
         .bearer_auth(ctx.token)
         .json(&payload);
-    request_json(request, "criar_usuario", &state, &app).await
+    request_json(
+        request,
+        "criar_usuario",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -60,7 +74,14 @@ pub async fn desativar_usuario(
         .http_client
         .delete(ctx.url(&format!("/usuarios/{usuario_id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "desativar_usuario", &state, &app).await
+    request_json(
+        request,
+        "desativar_usuario",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -77,7 +98,14 @@ pub async fn update_usuario(
         .bearer_auth(ctx.token)
         .json(&usuario);
 
-    let body = request_json(request, "update_usuario", &state, &app).await?;
+    let body = request_json(
+        request,
+        "update_usuario",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await?;
 
     // Se o próprio usuário logado foi alterado, a sessão local precisa ser
     // renovada (login novamente com os dados atualizados).
@@ -116,7 +144,14 @@ pub async fn login(
         .post(format!("{api_url}/login"))
         .json(&payload);
 
-    let body: LoginResponse = request_json(request, "login", &state, &app).await?;
+    let body: LoginResponse = request_json(
+        request,
+        "login",
+        &state,
+        &app,
+        crate::session::generation(&state),
+    )
+    .await?;
 
     crate::session::set_logged_in_session(
         &state,
@@ -132,11 +167,6 @@ pub async fn login(
 #[tauri::command]
 pub fn logout(state: State<'_, AppState>) {
     crate::session::clear_session(&state);
-
-    {
-        let mut user = state.user_data.lock().unwrap();
-        *user = None;
-    }
 }
 
 #[tauri::command]

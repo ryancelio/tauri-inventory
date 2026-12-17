@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use sqlx::{Pool, Sqlite};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Mutex;
 use tauri::Manager;
 use tauri_plugin_http::reqwest::Client;
@@ -30,6 +30,13 @@ pub struct AppState {
     pub session: Mutex<Option<session::SessionInfo>>,
     // True after the session expired and the blocking re-login modal is open.
     pub session_locked: AtomicBool,
+    // Monotonically increases on every session transition (login, refresh,
+    // lock, logout, mode switch). Requests and events carry the generation
+    // they were issued for so stale failures cannot affect a newer session.
+    pub session_generation: AtomicU64,
+    // Serializes session transitions so token, metadata, lock flag and
+    // generation always change atomically together.
+    pub session_transition: Mutex<()>,
 
     // Check for API access
     pub is_online: AtomicBool,
@@ -112,6 +119,8 @@ pub fn run() {
                 user_data: Mutex::new(None),
                 session: Mutex::new(None),
                 session_locked: AtomicBool::new(false),
+                session_generation: AtomicU64::new(0),
+                session_transition: Mutex::new(()),
                 db: Mutex::new(None),
                 is_online: AtomicBool::new(false),
                 is_checking: AtomicBool::new(false),
@@ -199,7 +208,6 @@ pub fn run() {
             api_checks::get_api_status,
             api_checks::get_api_status_check,
             api_checks::recheck_api_status,
-            offline::database::off_mercadorias::offline_get_mercadorias,
             offline::database::set_db_pass,
             offline::get_offline_mode,
             offline::set_offline_mode,

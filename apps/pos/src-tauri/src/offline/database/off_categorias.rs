@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{
     models::{
@@ -13,8 +13,9 @@ use crate::{
 
 pub async fn offline_get_categorias(
     state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Vec<Categoria>, RustApiError> {
-    let pool = get_db_pool(state)?;
+    let pool = get_db_pool(state, app)?;
 
     let categorias: Vec<SQLiteCategoria> =
         sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS null")
@@ -45,8 +46,9 @@ pub async fn offline_get_categorias(
 pub async fn offline_get_single_categoria(
     id: i32,
     state: &State<'_, AppState>,
+    app: &AppHandle,
 ) -> Result<Categoria, RustApiError> {
-    let pool = get_db_pool(state)?;
+    let pool = get_db_pool(state, app)?;
 
     let categoria: SQLiteCategoria = sqlx::query_as("SELECT * FROM categoria WHERE id = ?")
         .bind(id)

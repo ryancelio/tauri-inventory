@@ -13,7 +13,7 @@ pub async fn get_lojas(
     state: State<'_, AppState>,
 ) -> Result<Vec<Loja>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_lojas(&state).await;
+        return offline_get_lojas(&state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -21,7 +21,7 @@ pub async fn get_lojas(
         .http_client
         .get(ctx.url("/lojas"))
         .bearer_auth(ctx.token);
-    request_json(request, "get_lojas", &state, &app).await
+    request_json(request, "get_lojas", &state, &app, ctx.session_generation).await
 }
 
 #[tauri::command]
@@ -39,7 +39,14 @@ pub async fn get_loja_estoque_total(
         .http_client
         .get(ctx.url(&format!("/lojas/{loja_id}/estoque")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_loja_estoque_total", &state, &app).await
+    request_json(
+        request,
+        "get_loja_estoque_total",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -54,7 +61,7 @@ pub async fn create_loja(
         .post(ctx.url("/lojas/"))
         .bearer_auth(ctx.token)
         .json(&create_loja_payload);
-    request_json(request, "create_loja", &state, &app).await
+    request_json(request, "create_loja", &state, &app, ctx.session_generation).await
 }
 
 #[tauri::command]
@@ -70,7 +77,7 @@ pub async fn edit_loja(
         .put(ctx.url(&format!("/lojas/{loja_id}")))
         .bearer_auth(ctx.token)
         .json(&edit_loja_payload);
-    request_json(request, "edit_loja", &state, &app).await
+    request_json(request, "edit_loja", &state, &app, ctx.session_generation).await
 }
 
 #[tauri::command]
@@ -84,5 +91,5 @@ pub async fn delete_loja(
         .http_client
         .delete(ctx.url(&format!("/lojas/{loja_id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "delete_loja", &state, &app).await
+    request_json(request, "delete_loja", &state, &app, ctx.session_generation).await
 }

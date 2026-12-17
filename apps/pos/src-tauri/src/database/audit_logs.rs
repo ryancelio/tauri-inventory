@@ -47,7 +47,8 @@ pub async fn get_logs_mercadoria(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_mercadoria_logs(&state, page, merc_id, user_id, action, level).await;
+        return offline_get_mercadoria_logs(&state, &app, page, merc_id, user_id, action, level)
+            .await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -60,7 +61,14 @@ pub async fn get_logs_mercadoria(
         level,
     );
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_logs_mercadoria", &state, &app).await
+    request_json(
+        request,
+        "get_logs_mercadoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -73,13 +81,20 @@ pub async fn get_logs_all(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_all_audit_logs(&state, page, user_id, action, level).await;
+        return offline_get_all_audit_logs(&state, &app, page, user_id, action, level).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
     let url = logs_url(&ctx, "/logs/all/", page, user_id, action, level);
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_logs_all", &state, &app).await
+    request_json(
+        request,
+        "get_logs_all",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -93,8 +108,16 @@ pub async fn get_logs_usuario(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_usuario_logs(&state, page, user_id_target, user_id, action, level)
-            .await;
+        return offline_get_usuario_logs(
+            &state,
+            &app,
+            page,
+            user_id_target,
+            user_id,
+            action,
+            level,
+        )
+        .await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -107,7 +130,14 @@ pub async fn get_logs_usuario(
         level,
     );
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_logs_usuario", &state, &app).await
+    request_json(
+        request,
+        "get_logs_usuario",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -121,8 +151,16 @@ pub async fn get_logs_fabricante(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_fabricante_logs(&state, page, fabricante_id, user_id, action, level)
-            .await;
+        return offline_get_fabricante_logs(
+            &state,
+            &app,
+            page,
+            fabricante_id,
+            user_id,
+            action,
+            level,
+        )
+        .await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -135,7 +173,14 @@ pub async fn get_logs_fabricante(
         level,
     );
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_logs_fabricante", &state, &app).await
+    request_json(
+        request,
+        "get_logs_fabricante",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -149,7 +194,7 @@ pub async fn get_logs_loja(
     level: Option<&'_ str>,
 ) -> Result<ApiListResponse<AuditLog>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_loja_logs(&state, page, loja_id, user_id, action, level).await;
+        return offline_get_loja_logs(&state, &app, page, loja_id, user_id, action, level).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -162,5 +207,12 @@ pub async fn get_logs_loja(
         level,
     );
     let request = state.http_client.get(url).bearer_auth(ctx.token);
-    request_json(request, "get_logs_loja", &state, &app).await
+    request_json(
+        request,
+        "get_logs_loja",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }

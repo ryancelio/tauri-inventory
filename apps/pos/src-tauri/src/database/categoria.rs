@@ -17,7 +17,14 @@ pub async fn create_categoria(
         .post(ctx.url("/categorias"))
         .json(&categoria)
         .bearer_auth(ctx.token);
-    request_json(request, "create_categoria", &state, &app).await
+    request_json(
+        request,
+        "create_categoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -26,7 +33,7 @@ pub async fn get_categorias(
     app: AppHandle,
 ) -> Result<Vec<Categoria>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_categorias(&state).await;
+        return offline_get_categorias(&state, &app).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
@@ -34,7 +41,14 @@ pub async fn get_categorias(
         .http_client
         .get(ctx.url("/categorias"))
         .bearer_auth(ctx.token);
-    request_json(request, "get_categorias", &state, &app).await
+    request_json(
+        request,
+        "get_categorias",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -50,7 +64,14 @@ pub async fn update_categoria(
         .put(ctx.url(&format!("/categorias/{id}")))
         .json(&categoria)
         .bearer_auth(ctx.token);
-    request_json(request, "update_categoria", &state, &app).await
+    request_json(
+        request,
+        "update_categoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -64,7 +85,14 @@ pub async fn delete_categoria(
         .http_client
         .delete(ctx.url(&format!("/categorias/{id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "delete_categoria", &state, &app).await
+    request_json(
+        request,
+        "delete_categoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -79,7 +107,14 @@ pub async fn reassign_categoria(
         .http_client
         .delete(ctx.url(&format!("/categorias/{old_cat_id}/reassign/{new_cat_id}")))
         .bearer_auth(ctx.token);
-    request_json(request, "reassign_categoria", &state, &app).await
+    request_json(
+        request,
+        "reassign_categoria",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -93,5 +128,12 @@ pub async fn get_categoria_merc_count(
         .http_client
         .get(ctx.url(&format!("/categorias/{cat_id}/mercadorias/count")))
         .bearer_auth(ctx.token);
-    request_json(request, "get_categoria_merc_count", &state, &app).await
+    request_json(
+        request,
+        "get_categoria_merc_count",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
 }
