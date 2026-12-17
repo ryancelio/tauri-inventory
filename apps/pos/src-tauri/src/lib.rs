@@ -6,7 +6,6 @@ use tauri::Manager;
 use tauri_plugin_http::reqwest::Client;
 
 mod api_checks;
-mod auth;
 mod config;
 mod database;
 mod log;
