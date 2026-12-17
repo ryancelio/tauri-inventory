@@ -11,7 +11,6 @@ import {
 import { useState } from "react";
 import { ILoja } from "@tauri-inventory/types";
 import { getIsOfflineModeActive } from "../../../../backend/backendHelper";
-import { AppError } from "../../Errors/AppError";
 
 export async function action({ request }: ActionFunctionArgs) {
   try {

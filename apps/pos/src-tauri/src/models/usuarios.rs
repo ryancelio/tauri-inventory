@@ -34,8 +34,23 @@ impl TryFrom<&str> for Funcao {
 pub struct LoggedUser {
     pub id: i32,
     pub nome: String,
+    /// Login name, used to pre-fill the re-authentication modal.
+    pub usuario: String,
     pub funcao: Funcao,
     pub local: Loja,
+}
+
+/// Response from `/login` and `/refresh`.
+///
+/// `expires_at` is the expiry of the current access token; `session_expires_at`
+/// is the absolute 8 hour limit. Both are Unix epoch milliseconds.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginResponse {
+    pub token: String,
+    pub user: LoggedUser,
+    pub expires_at: i64,
+    pub session_expires_at: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -156,6 +171,7 @@ fn parse_local(raw: Option<&str>) -> Loja {
 pub struct SQLiteLoggedUser {
     pub id: i32,
     pub nome: String,
+    pub usuario: String,
     pub funcao: String,
     pub local_json: Option<String>,
 }
@@ -209,6 +225,7 @@ impl TryFrom<SQLiteLoggedUser> for LoggedUser {
         Ok(LoggedUser {
             id: value.id,
             nome: value.nome,
+            usuario: value.usuario,
             funcao,
             local,
         })

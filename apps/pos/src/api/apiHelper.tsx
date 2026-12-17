@@ -4,9 +4,19 @@ import type {
 } from "@tauri-inventory/types";
 
 export interface RustApiError {
+  code?: number;
   message: {
     response: string;
+    code?: string;
   };
+}
+
+export interface SessionStatus {
+  locked: boolean;
+  expiresAt: number | null;
+  sessionExpiresAt: number | null;
+  idleTimeoutMs: number;
+  offline: boolean;
 }
 
 export async function apiLogin(usuario: string, senha: string) {
@@ -15,6 +25,18 @@ export async function apiLogin(usuario: string, senha: string) {
 
 export async function apiLogOut() {
   await invoke("logout");
+}
+
+export async function getSessionStatus() {
+  return await invoke<SessionStatus>("get_session_status");
+}
+
+export async function touchSession() {
+  return await invoke<SessionStatus>("touch_session");
+}
+
+export async function expireSession() {
+  await invoke("expire_session");
 }
 
 export * from "./apiAtributos"

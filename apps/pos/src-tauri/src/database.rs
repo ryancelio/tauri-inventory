@@ -158,5 +158,16 @@ pub async fn request_json<T: DeserializeOwned>(
     app: &AppHandle,
 ) -> Result<T, RustApiError> {
     let response = try_connection(request, identifier, state, app).await?;
-    get_body(app, response, identifier).await
+    let result = get_body(app, response, identifier).await;
+
+    // Any 401 from a protected request means the access token is no longer
+    // accepted (expired, invalid, or the session hit the 8h limit). Lock the
+    // session centrally so no command has to remember to handle it.
+    if let Err(ref e) = result {
+        if e.code == 401 {
+            crate::session::lock_session(state, app);
+        }
+    }
+
+    result
 }

@@ -1,20 +1,13 @@
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::config::api_url::get_api_url;
 use crate::database::{is_offline, request_json, ApiCtx};
 use crate::models::usuarios::{
-    CriarUsuarioPayload, LoggedUser, LoginPayload, UpdateUsuarioPayload, UsuarioListFilter,
-    UsuarioListing,
+    CriarUsuarioPayload, LoggedUser, LoginPayload, LoginResponse, UpdateUsuarioPayload,
+    UsuarioListFilter, UsuarioListing,
 };
 use crate::offline::database::off_users::{offline_get_usuarios, offline_login};
 use crate::{ApiResponse, AppState, RustApiError};
-
-#[derive(Deserialize, Serialize)]
-struct LoginResponse {
-    token: String,
-    user: LoggedUser,
-}
 
 #[tauri::command]
 pub async fn get_usuarios(
@@ -108,6 +101,8 @@ pub async fn login(
     if is_offline(&state) {
         let user = offline_login(usuario, senha, &state).await?;
 
+        // Offline mode has no JWT and never shows the session lock modal.
+        crate::session::clear_session(&state);
         let mut user_lock = state.user_data.lock().unwrap();
         *user_lock = Some(user.clone());
 
@@ -124,21 +119,20 @@ pub async fn login(
 
     let body: LoginResponse = request_json(request, "login", &state, &app).await?;
 
-    let mut token_lock = state.jws_token.lock().unwrap();
-    *token_lock = Some(body.token);
-
-    let mut user_lock = state.user_data.lock().unwrap();
-    *user_lock = Some(body.user.clone());
+    crate::session::set_logged_in_session(
+        &state,
+        body.token,
+        body.user.clone(),
+        body.expires_at,
+        body.session_expires_at,
+    );
 
     Ok(body.user)
 }
 
 #[tauri::command]
 pub fn logout(state: State<'_, AppState>) {
-    {
-        let mut token_lock = state.jws_token.lock().unwrap();
-        *token_lock = None;
-    }
+    crate::session::clear_session(&state);
 
     {
         let mut user = state.user_data.lock().unwrap();

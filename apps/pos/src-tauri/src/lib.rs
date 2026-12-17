@@ -13,6 +13,7 @@ mod log;
 mod models;
 mod offline;
 mod printers;
+mod session;
 mod update;
 
 pub struct AppState {
@@ -23,6 +24,12 @@ pub struct AppState {
     // Logged user info, will be null before logging in
     // Decoded from token
     pub user_data: Mutex<Option<models::usuarios::LoggedUser>>,
+
+    // Token/session expiry metadata. Kept separately from the token so the
+    // frontend can read expiry without ever receiving the raw JWT.
+    pub session: Mutex<Option<session::SessionInfo>>,
+    // True after the session expired and the blocking re-login modal is open.
+    pub session_locked: AtomicBool,
 
     // Check for API access
     pub is_online: AtomicBool,
@@ -103,6 +110,8 @@ pub fn run() {
                 jws_token: Mutex::new(None),
                 http_client: client,
                 user_data: Mutex::new(None),
+                session: Mutex::new(None),
+                session_locked: AtomicBool::new(false),
                 db: Mutex::new(None),
                 is_online: AtomicBool::new(false),
                 is_checking: AtomicBool::new(false),
@@ -153,6 +162,9 @@ pub fn run() {
             database::usuarios::login,
             database::usuarios::get_user_data,
             database::usuarios::logout,
+            session::get_session_status,
+            session::touch_session,
+            session::expire_session,
             database::usuarios::get_usuarios,
             database::usuarios::criar_usuario,
             database::usuarios::update_usuario,

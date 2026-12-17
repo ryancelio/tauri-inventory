@@ -2,7 +2,54 @@ import { NextFunction, Request, Response } from "express";
 import { Usuario } from "../../models/models";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { IUsuario, UsuarioLogado } from "@tauri-inventory/types";
+import { UsuarioLogado } from "@tauri-inventory/types";
+
+/** The token is valid for 15 minutes, sliding on refresh. */
+const IDLE_SESSION_SECONDS = 15 * 60;
+
+/** No session may live longer than 8 hours, even if it is constantly used. */
+const ABSOLUTE_SESSION_MS = 8 * 60 * 60 * 1000;
+
+/**
+ * Claims carried by the access JWT.
+ *
+ * `authTime` is the original login time and is preserved across refreshes so
+ * the absolute 8 hour limit can be enforced without any server-side session
+ * storage.
+ */
+interface SessionClaims extends UsuarioLogado {
+  authTime: number;
+  iat?: number;
+  exp?: number;
+}
+
+function issueSessionToken(user: UsuarioLogado, authTimeMs: number, secret: string) {
+  const now = Date.now();
+  const absoluteExpiresAt = authTimeMs + ABSOLUTE_SESSION_MS;
+  const expiresAt = Math.min(
+    now + IDLE_SESSION_SECONDS * 1000,
+    absoluteExpiresAt,
+  );
+
+  // `expiresIn` is in seconds. Never sign a token that is already expired.
+  const ttlSeconds = Math.max(1, Math.floor((expiresAt - now) / 1000));
+
+  const payload: SessionClaims = {
+    ...user,
+    authTime: Math.floor(authTimeMs / 1000),
+  };
+
+  const token = jwt.sign(payload, secret, { expiresIn: ttlSeconds });
+
+  return { token, expiresAt, sessionExpiresAt: absoluteExpiresAt };
+}
+
+function missingSecret(res: Response) {
+  console.error("Invalid or missing JWT_SECRET varible in .env");
+  return res.status(500).json({
+    response: "Erro interno, entre em contato com um administrador",
+  });
+}
 
 export const login = async (
   req: Request<{}, {}, { usuario: string; senha: string }>,
@@ -15,9 +62,7 @@ export const login = async (
       where: {
         usuario: usuario,
       },
-      include: [
-        {association: "local"}
-      ],
+      include: [{ association: "local" }],
     });
 
     if (!row)
@@ -25,7 +70,9 @@ export const login = async (
     const user = row;
 
     if (user && user.ativo === false) {
-      return res.status(400).json({response: "Usuario desativado. Entre em contato com um administrador."})
+      return res.status(400).json({
+        response: "Usuario desativado. Entre em contato com um administrador.",
+      });
     }
     const matches = await bcrypt.compare(senha, user.senhaHash);
 
@@ -35,22 +82,88 @@ export const login = async (
     const payload: UsuarioLogado = {
       id: user.id,
       nome: user.nome,
+      usuario: user.usuario,
       funcao: user.funcao,
       local: user.local as any,
     };
 
     const secret = process.env.JWT_SECRET;
-    if (!secret || secret === "") {
-      console.error("Invalid or missing JWT_SECRET varible in .env");
-      return res.status(500).json({
-        response: "Erro interno, entre em contato com um administrador",
-      });
-    }
-    const token = jwt.sign(payload, secret);
+    if (!secret || secret === "") return missingSecret(res);
+
+    const session = issueSessionToken(payload, Date.now(), secret);
 
     return res.status(200).json({
-      token,
+      ...session,
       user: payload,
+    });
+  } catch (e) {
+    console.log("Erro: ", e);
+    res.status(500).json({
+      response: "Erro interno, entre em contato com um administrador",
+    });
+  }
+};
+
+/**
+ * Issues a fresh access token for a still-valid session.
+ *
+ * This is deliberately stateless: the current access JWT is also the refresh
+ * credential. The only thing preventing an endless session is the `authTime`
+ * claim, copied from the old token into the new one.
+ */
+export const refresh = async (req: Request, res: Response) => {
+  try {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret === "") return missingSecret(res);
+
+    const claims = req.auth;
+    if (!claims) {
+      return res.status(401).json({
+        response: "Sessão inválida, faça login novamente.",
+        code: "INVALID_TOKEN",
+      });
+    }
+
+    const authTimeMs =
+      typeof claims.authTime === "number"
+        ? claims.authTime * 1000
+        : typeof claims.iat === "number"
+          ? claims.iat * 1000
+          : Date.now();
+
+    if (Date.now() >= authTimeMs + ABSOLUTE_SESSION_MS) {
+      return res.status(401).json({
+        response: "Sessão expirada, faça login novamente.",
+        code: "SESSION_EXPIRED",
+      });
+    }
+
+    // Re-check the user on every refresh so a deactivated/deleted account
+    // cannot keep extending its session, and so role/store changes propagate.
+    const row = await Usuario.findByPk(claims.id, {
+      include: [{ association: "local" }],
+    });
+
+    if (!row || row.ativo === false) {
+      return res.status(401).json({
+        response: "Sessão expirada, faça login novamente.",
+        code: "SESSION_EXPIRED",
+      });
+    }
+
+    const user: UsuarioLogado = {
+      id: row.id,
+      nome: row.nome,
+      usuario: row.usuario,
+      funcao: row.funcao,
+      local: row.local as any,
+    };
+
+    const session = issueSessionToken(user, authTimeMs, secret);
+
+    return res.status(200).json({
+      ...session,
+      user,
     });
   } catch (e) {
     console.log("Erro: ", e);

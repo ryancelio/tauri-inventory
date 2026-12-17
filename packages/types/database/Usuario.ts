@@ -52,6 +52,7 @@ export type CriarUsuarioPayload = z.infer<typeof createUsuarioSchema>;
 export interface UsuarioLogado {
   id: number;
   nome: string;
+  usuario: string;
   funcao: Funcao;
   local: ILoja;
 }

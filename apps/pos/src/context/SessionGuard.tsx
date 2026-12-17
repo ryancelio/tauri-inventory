@@ -1,0 +1,464 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { listen } from "@tauri-apps/api/event";
+import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, User } from "lucide-react";
+import type { UsuarioLogado } from "@tauri-inventory/types";
+import {
+  apiLogin,
+  expireSession,
+  getSessionStatus,
+  getUserData,
+  touchSession,
+  type SessionStatus,
+} from "../api/apiHelper";
+
+/** How long the user may be idle before the UI locks. */
+const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+/** Don't update the activity timestamp more than once per second. */
+const ACTIVITY_SAMPLE_MS = 1_000;
+/** Don't ask Rust to refresh on every mouse move. */
+const TOUCH_THROTTLE_MS = 60_000;
+const WATCHDOG_INTERVAL_MS = 30_000;
+/** Refresh proactively when the token is this close to expiring. */
+const REFRESH_MARGIN_MS = 60_000;
+const SYNC_INTERVAL_MS = 5_000;
+
+const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
+  "pointerdown",
+  "mousedown",
+  "mousemove",
+  "keydown",
+  "touchstart",
+  "scroll",
+  "wheel",
+];
+
+interface SessionGuardProps {
+  locked: boolean;
+  onLockedChange: (locked: boolean) => void;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const maybe = error as {
+      message?: { response?: string } | string;
+    };
+    if (typeof maybe.message === "string") return maybe.message;
+    if (maybe.message?.response) return maybe.message.response;
+  }
+  return "Não foi possível autenticar. Tente novamente.";
+}
+
+/**
+ * Global session watcher and blocking re-authentication modal.
+ *
+ * Mounted at the application root so it stays above every route and modal.
+ * It never navigates: pending edits and the current page remain mounted while
+ * the user re-authenticates.
+ */
+export default function SessionGuard({
+  locked,
+  onLockedChange,
+}: SessionGuardProps) {
+  const [user, setUser] = useState<UsuarioLogado | null>(null);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const userRef = useRef<UsuarioLogado | null>(null);
+  const lockedRef = useRef(locked);
+  const lastActivityRef = useRef(Date.now());
+  const lastTouchRef = useRef(0);
+  const touchInFlightRef = useRef(false);
+  const watchdogInFlightRef = useRef(false);
+  const idleTimeoutRef = useRef(DEFAULT_IDLE_TIMEOUT_MS);
+  // Incremented on lock/unlock/relogin so late async responses from the
+  // previous session state cannot re-lock a freshly authenticated session.
+  const sessionEpochRef = useRef(0);
+
+  userRef.current = user;
+  lockedRef.current = locked;
+
+  const applyStatus = useCallback(
+    (status: SessionStatus) => {
+      if (status.idleTimeoutMs > 0) {
+        idleTimeoutRef.current = status.idleTimeoutMs;
+      }
+      if (status.offline) return;
+      if (status.locked) onLockedChange(true);
+    },
+    [onLockedChange],
+  );
+
+  // Keep the user in sync so the modal can render the username and so a
+  // fresh login starts the activity clock immediately.
+  const syncSession = useCallback(async () => {
+    const epoch = sessionEpochRef.current;
+    try {
+      const [currentUser, status] = await Promise.all([
+        getUserData(),
+        getSessionStatus(),
+      ]);
+
+      if (sessionEpochRef.current !== epoch) return;
+
+      const previousUser = userRef.current;
+      if (currentUser && !previousUser) {
+        lastActivityRef.current = Date.now();
+        lastTouchRef.current = 0;
+      }
+
+      if (currentUser?.id !== previousUser?.id) {
+        setUser(currentUser);
+      }
+      applyStatus(status);
+
+      if (!currentUser) {
+        onLockedChange(false);
+      }
+    } catch (e) {
+      console.error("Falha ao sincronizar sessão:", e);
+    }
+  }, [applyStatus, onLockedChange]);
+
+  useEffect(() => {
+    void syncSession();
+    const interval = window.setInterval(() => {
+      void syncSession();
+    }, SYNC_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [syncSession]);
+
+  // Rust emits this whenever a request receives a 401.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    (async () => {
+      unlisten = await listen("SESSION://expired", () => {
+        if (!active) return;
+        onLockedChange(true);
+        // Make sure the modal has a username even if the initial sync was
+        // still in flight when the session expired.
+        void getUserData()
+          .then((currentUser) => {
+            if (!active || !currentUser) return;
+            userRef.current = currentUser;
+            setUser(currentUser);
+          })
+          .catch(() => {});
+      });
+    })();
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [onLockedChange]);
+
+  // Real user input only. Route changes and background API calls do not count.
+  useEffect(() => {
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityRef.current < ACTIVITY_SAMPLE_MS) return;
+      lastActivityRef.current = now;
+
+      if (!userRef.current || lockedRef.current) return;
+      if (now - lastTouchRef.current < TOUCH_THROTTLE_MS) return;
+      if (touchInFlightRef.current) return;
+
+      lastTouchRef.current = now;
+      touchInFlightRef.current = true;
+      const epoch = sessionEpochRef.current;
+      touchSession()
+        .then((status) => {
+          if (sessionEpochRef.current !== epoch) return;
+          applyStatus(status);
+        })
+        .catch(() => {
+          // Network failures must not lock the session.
+        })
+        .finally(() => {
+          touchInFlightRef.current = false;
+        });
+    };
+
+    for (const type of ACTIVITY_EVENTS) {
+      window.addEventListener(type, recordActivity, {
+        passive: true,
+        capture: true,
+      });
+    }
+
+    return () => {
+      for (const type of ACTIVITY_EVENTS) {
+        window.removeEventListener(type, recordActivity, { capture: true });
+      }
+    };
+  }, [applyStatus]);
+
+  // Idle watchdog + near-expiry refresh. Keeps the token alive while there is
+  // recent activity, and locks exactly when the idle timeout is reached.
+  useEffect(() => {
+    let cancelled = false;
+
+    const tick = async () => {
+      if (
+        cancelled ||
+        watchdogInFlightRef.current ||
+        !userRef.current ||
+        lockedRef.current
+      ) {
+        return;
+      }
+
+      watchdogInFlightRef.current = true;
+      const epoch = sessionEpochRef.current;
+      try {
+        const status = await getSessionStatus();
+        if (
+          cancelled ||
+          sessionEpochRef.current !== epoch ||
+          !userRef.current ||
+          lockedRef.current
+        ) {
+          return;
+        }
+        if (status.offline) return;
+
+        if (status.idleTimeoutMs > 0) {
+          idleTimeoutRef.current = status.idleTimeoutMs;
+        }
+
+        if (status.locked) {
+          onLockedChange(true);
+          return;
+        }
+
+        const now = Date.now();
+        if (now - lastActivityRef.current >= idleTimeoutRef.current) {
+          await expireSession();
+          if (!cancelled) onLockedChange(true);
+          return;
+        }
+
+        if (
+          status.expiresAt !== null &&
+          now >= status.expiresAt - REFRESH_MARGIN_MS
+        ) {
+          const fresh = await touchSession();
+          if (
+            !cancelled &&
+            sessionEpochRef.current === epoch &&
+            fresh.locked
+          ) {
+            onLockedChange(true);
+          }
+        }
+      } catch (e) {
+        console.error("Falha ao verificar sessão:", e);
+      } finally {
+        watchdogInFlightRef.current = false;
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void tick();
+    }, WATCHDOG_INTERVAL_MS);
+
+    const onFocus = () => {
+      void tick();
+    };
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [applyStatus, onLockedChange]);
+
+  const wasLockedRef = useRef(locked);
+  useEffect(() => {
+    if (wasLockedRef.current === locked) return;
+    wasLockedRef.current = locked;
+    sessionEpochRef.current += 1;
+    if (locked) {
+      setPassword("");
+      setError(null);
+      setShowPassword(false);
+    } else {
+      lastActivityRef.current = Date.now();
+      lastTouchRef.current = 0;
+    }
+  }, [locked]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || submitting) return;
+
+    if (!password) {
+      setError("Digite sua senha para continuar.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const loggedUser = await apiLogin(user.usuario, password);
+      setUser(loggedUser);
+      userRef.current = loggedUser;
+      setPassword("");
+      setShowPassword(false);
+      lastActivityRef.current = Date.now();
+      lastTouchRef.current = 0;
+      sessionEpochRef.current += 1;
+      onLockedChange(false);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!locked || !user) return null;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="session-lock-title"
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
+      onContextMenu={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
+    >
+      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          <div className="mb-1 flex size-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+            <LockKeyhole className="size-7" />
+          </div>
+          <h1
+            id="session-lock-title"
+            className="text-2xl font-bold tracking-tight text-slate-800"
+          >
+            Sessão bloqueada
+          </h1>
+          <p className="text-sm leading-relaxed text-slate-500">
+            Sua sessão expirou por inatividade ou atingiu o limite de segurança.
+            Digite sua senha para continuar de onde parou.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="relative flex flex-col">
+            <div className="relative flex items-center">
+              <div className="pointer-events-none absolute left-3.5 text-slate-400">
+                <User className="size-5" />
+              </div>
+              <input
+                id="session-usuario"
+                type="text"
+                value={user.usuario}
+                readOnly
+                disabled
+                aria-label="Usuário"
+                className="w-full rounded-xl border border-slate-200 bg-slate-100 py-3 pr-4 pl-11 text-slate-500"
+              />
+              <label
+                htmlFor="session-usuario"
+                className="pointer-events-none absolute left-11 -translate-y-6 bg-white px-1 text-[13px] font-semibold text-slate-500"
+              >
+                Usuário
+              </label>
+            </div>
+          </div>
+
+          <div className="relative flex flex-col">
+            <div className="relative flex items-center">
+              <div className="pointer-events-none absolute left-3.5 text-slate-400">
+                <LockKeyhole className="size-5" />
+              </div>
+              <input
+                id="session-senha"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
+                disabled={submitting}
+                autoFocus
+                autoComplete="current-password"
+                placeholder=" "
+                aria-label="Senha"
+                aria-invalid={!!error}
+                className={`peer w-full rounded-xl border bg-slate-50/50 py-3 pr-11 pl-11 text-slate-800 transition-all focus:bg-white focus:outline-none disabled:opacity-60 ${
+                  error
+                    ? "border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+                    : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                }`}
+              />
+              <label
+                htmlFor="session-senha"
+                className={`pointer-events-none absolute left-11 px-1 text-xs font-semibold transition-all duration-150 peer-focus:-translate-y-6 peer-focus:bg-white ${
+                  password.length > 0
+                    ? "-translate-y-6 bg-white text-slate-500"
+                    : "text-slate-400"
+                } ${error ? "peer-focus:text-red-500" : "peer-focus:text-blue-600"}`}
+              >
+                Senha
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                tabIndex={-1}
+                disabled={submitting}
+                aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                className="absolute right-3.5 text-slate-400 hover:text-slate-600 focus:outline-none disabled:opacity-60"
+              >
+                {showPassword ? (
+                  <EyeOff className="size-5" />
+                ) : (
+                  <Eye className="size-5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-500" />
+              <span className="leading-relaxed font-medium">{error}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 font-semibold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="size-5 animate-spin" />
+                <span>Entrando...</span>
+              </>
+            ) : (
+              <span>Entrar novamente</span>
+            )}
+          </button>
+        </form>
+
+        <p className="mt-4 text-center text-xs text-slate-400">
+          Seus dados não salvos permanecem nesta tela.
+        </p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
