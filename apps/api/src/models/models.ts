@@ -9,6 +9,7 @@
 // import MercadoriaAtributosModel from "./MercadoriaAtributos";
 
 import sequelize from "../config/db";
+import { renameLegacyTables } from "../helpers/legacyTableRenames";
 import AtributoModel from "./Atributo";
 import AuditLog from "./AuditLogs";
 import CategoriaModel from "./Categoria";
@@ -39,9 +40,18 @@ sequelize.addModels([
   EstoqueModel
 ]);
 
-sequelize
-  .sync({ alter: true })
-  .then(() => console.log("Modelos sincronizados com sucesso."));
+void (async () => {
+  try {
+    await renameLegacyTables(sequelize);
+    await sequelize.sync({ alter: true });
+    console.log("Modelos sincronizados com sucesso.");
+  } catch (e) {
+    console.error("Falha ao sincronizar modelos:", e);
+    // Nunca continue com um schema parcialmente renomeado: isso deixaria
+    // dados órfãos nas tabelas antigas.
+    throw e;
+  }
+})();
 
 export {
   MercadoriaModel as Mercadoria,

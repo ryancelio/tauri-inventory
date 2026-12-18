@@ -84,8 +84,56 @@ pub async fn create_db_connection(app: &AppHandle) -> Result<Pool<Sqlite>, RustA
                 response: "Banco de dados nao disponivel. Não é possivel entrar em modo offline"
                     .to_string(),
             },
-        });
-    pool
+        })?;
+
+    ensure_legacy_table_views(&pool).await?;
+    Ok(pool)
+}
+
+/// Older backups used lowercase/singular/underscored table names. SQLite
+/// matches identifiers case-insensitively, so case-only renames need no help,
+/// but these three changed the actual name. Expose the canonical name as a
+/// read-only view when the legacy table is present. Offline writes are
+/// online-only, so a view is enough; new backups already have real tables.
+async fn ensure_legacy_table_views(pool: &Pool<Sqlite>) -> Result<(), RustApiError> {
+    const LEGACY_TABLE_VIEWS: [(&str, &str); 3] = [
+        ("Categorias", "categoria"),
+        ("MercadoriaAtributos", "Mercadoria_Atributos"),
+        ("AuditLogs", "AuditLog"),
+    ];
+
+    for (canonical, legacy) in LEGACY_TABLE_VIEWS {
+        let exists: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?",
+        )
+        .bind(canonical)
+        .fetch_optional(pool)
+        .await
+        .map_err(offline_db_err)?;
+        if exists.is_some() {
+            continue;
+        }
+
+        let legacy_exists: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        )
+        .bind(legacy)
+        .fetch_optional(pool)
+        .await
+        .map_err(offline_db_err)?;
+        if legacy_exists.is_none() {
+            continue;
+        }
+
+        sqlx::query(&format!(
+            "CREATE VIEW IF NOT EXISTS \"{canonical}\" AS SELECT * FROM \"{legacy}\""
+        ))
+        .execute(pool)
+        .await
+        .map_err(offline_db_err)?;
+    }
+
+    Ok(())
 }
 
 const APP_SERVICE: &str = "EstoqueCelioMoveis";

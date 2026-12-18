@@ -20,7 +20,7 @@ pub struct Atributo {
     pub updated_at: String,
 }
 
-/// Linha da tabela `atributos` no SQLite local.
+/// Linha da tabela `Atributos` no SQLite local.
 #[derive(serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct SQLiteAtributo {

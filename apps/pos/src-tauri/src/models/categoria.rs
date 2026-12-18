@@ -29,7 +29,7 @@ pub struct CategoriaDBSent {
     grupo_id: Option<Option<i32>>,
 }
 
-/// Linha da tabela `categoria` no SQLite local.
+/// Linha da tabela `Categorias` no SQLite local.
 #[derive(serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct SQLiteCategoria {

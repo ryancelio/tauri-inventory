@@ -10,22 +10,22 @@ use crate::models::{
 /// Espelha os `include` do Sequelize em
 /// `apps/api/src/controllers/Mercadoria.ts` (`caracteristicas`, `estoque` +
 /// `loja`), serializando as associações em colunas JSON para que cada linha
-/// continue sendo um único registro de `mercadorias` (o Rust então desserializa
+/// continue sendo um único registro de `Mercadorias` (o Rust então desserializa
 /// em `Vec<Caracteristicas>` / `Vec<Estoque>`).
 ///
 /// * `caracteristicasJson`: `[{ id, nome, tipo, valor }]`
 /// * `estoqueJson`: `[{ id, estoque, createdAt, updatedAt, loja: {...} }]`, onde
 ///   `loja` é `{ id, nome, CNPJ, createdAt, updatedAt }`
 ///
-/// Os `deletedAt IS NULL` reproduzem o `paranoid: true` dos models `Estoque` e
-/// `Lojas`, que faz o Sequelize descartar as linhas apagadas nos `include`.
-pub const MERCADORIAS_SELECT: &str = "SELECT mercadorias.*, \
+/// Os `deletedAt IS NULL` reproduzem o `paranoid: true` dos models `EstoqueModel` e
+/// `LojasModel` (`Estoques`/`Lojas`), que faz o Sequelize descartar as linhas apagadas nos `include`.
+pub const MERCADORIAS_SELECT: &str = "SELECT Mercadorias.*, \
     (SELECT json_group_array(
         json_object('id', a.id, 'nome', a.nome, 'tipo', a.tipo, 'valor', ma.valor)
     )
-    FROM Mercadoria_Atributos ma
-    JOIN atributos a ON a.id = ma.atributoId
-    WHERE ma.mercadoriaId = mercadorias.id) AS caracteristicasJson, \
+    FROM MercadoriaAtributos ma
+    JOIN Atributos a ON a.id = ma.atributoId
+    WHERE ma.mercadoriaId = Mercadorias.id) AS caracteristicasJson, \
     (SELECT json_group_array(
         json_object(
             'id', e.id,
@@ -41,12 +41,12 @@ pub const MERCADORIAS_SELECT: &str = "SELECT mercadorias.*, \
             )
         )
     )
-    FROM estoques e
-    JOIN lojas l ON l.id = e.lojaId
-    WHERE e.mercadoriaId = mercadorias.id
+    FROM Estoques e
+    JOIN Lojas l ON l.id = e.lojaId
+    WHERE e.mercadoriaId = Mercadorias.id
         AND e.deletedAt IS NULL
         AND l.deletedAt IS NULL) AS estoqueJson \
-    FROM mercadorias ";
+    FROM Mercadorias ";
 
 pub struct ConditionBuilder<'a, 'args> {
     builder: &'a mut QueryBuilder<'args, Sqlite>,
@@ -252,10 +252,10 @@ impl<'a, 'args> ConditionBuilder<'a, 'args> {
 }
 
 /// Estoque **total** da mercadoria da linha corrente: soma de `estoques.estoque`
-/// em todas as lojas não apagadas, correlacionada ao `mercadorias.id` da query.
+/// em todas as lojas não apagadas, correlacionada ao `Mercadorias.id` da query.
 ///
 /// `COALESCE(..., 0)` dá total 0 para mercadoria sem nenhuma linha em
-/// `estoques`, igual ao `getEstoqueTotal` do front-end. Os dois `deletedAt IS
+/// `Estoques`, igual ao `getEstoqueTotal` do front-end. Os dois `deletedAt IS
 /// NULL` espelham o `paranoid: true` dos models usados na projeção
 /// `MERCADORIAS_SELECT` — e são os mesmos predicados do filtro por loja, para
 /// "total" e "total na loja X" não discordarem sobre o que conta.
@@ -274,15 +274,15 @@ fn estoque_total_sql(loja: Option<i32>) -> String {
 
     format!(
         "(SELECT COALESCE(SUM(e.estoque), 0) \
-         FROM estoques e \
-         JOIN lojas l ON l.id = e.lojaId \
-         WHERE e.mercadoriaId = mercadorias.id \
+         FROM Estoques e \
+         JOIN Lojas l ON l.id = e.lojaId \
+         WHERE e.mercadoriaId = Mercadorias.id \
          AND e.deletedAt IS NULL \
          AND l.deletedAt IS NULL{por_loja})"
     )
 }
 
-/// Colunas reais de `mercadorias` aceitas em `sort_by`.
+/// Colunas reais de `Mercadorias` aceitas em `sort_by`.
 ///
 /// O bloco de ordenação sanitizava a string e empurrava direto no `ORDER BY`:
 /// qualquer nome virava SQL, e um nome inexistente (como `estoque`, que deixou
@@ -353,7 +353,7 @@ pub fn build_mercadorias_query<'args>(
 ) -> QueryBuilder<'args, Sqlite> {
     let mut builder;
     if is_count {
-        builder = QueryBuilder::new("SELECT COUNT(id) FROM mercadorias");
+        builder = QueryBuilder::new("SELECT COUNT(id) FROM Mercadorias");
     } else {
         // Reaproveita a projeção compartilhada com `offline_get_single_mercadoria`
         // para que ambas devolvam exatamente o mesmo objeto.
@@ -387,11 +387,11 @@ pub fn build_mercadorias_query<'args>(
             conditions.apply_number("categoriaId", f);
         }
         if let Some(ref f) = internal_filter.grupo_id {
-            let base_query = "SELECT 1 FROM categoria WHERE id = mercadorias.categoriaId";
+            let base_query = "SELECT 1 FROM Categorias WHERE id = Mercadorias.categoriaId";
             conditions.apply_number_exists(base_query, "grupoId", f);
         }
-        // Estoque por loja. Não existe mais coluna de estoque em `mercadorias`: o
-        // estoque vive em `estoques`, uma linha por (mercadoria, loja). Cada loja
+        // Estoque por loja. Não existe mais coluna de estoque em `Mercadorias`: o
+        // estoque vive em `Estoques`, uma linha por (mercadoria, loja). Cada loja
         // marcada vira um `EXISTS` independente, e o `and()` os combina com AND
         // — o mesmo comportamento do antigo `estoque02 > 0 AND estoque03 > 0`.
         if let Some(ref f) = internal_filter.estoque {
@@ -402,12 +402,12 @@ pub fn build_mercadorias_query<'args>(
                 };
 
                 // Os `deletedAt IS NULL` espelham o `paranoid: true` dos models
-                // `Estoque`/`Lojas` usado na projeção `MERCADORIAS_SELECT`:
+                // `Estoques`/`Lojas` usado na projeção `MERCADORIAS_SELECT`:
                 // estoque de loja apagada não conta como "tem estoque".
                 let base_query = format!(
-                    "SELECT 1 FROM estoques e \
-                     JOIN lojas l ON l.id = e.lojaId \
-                     WHERE e.mercadoriaId = mercadorias.id \
+                    "SELECT 1 FROM Estoques e \
+                     JOIN Lojas l ON l.id = e.lojaId \
+                     WHERE e.mercadoriaId = Mercadorias.id \
                      AND e.lojaId = {loja} \
                      AND e.deletedAt IS NULL \
                      AND l.deletedAt IS NULL"
@@ -421,7 +421,7 @@ pub fn build_mercadorias_query<'args>(
                 }
             }
         }
-        // Estoque total: soma em todas as lojas não apagadas. `mercadorias` não
+        // Estoque total: soma em todas as lojas não apagadas. `Mercadorias` não
         // tem coluna de estoque (eram `estoque02/03/04`), então vira uma
         // subquery correlacionada usada como se fosse a coluna — a mesma
         // expressão da ordenação por `estoqueTotal`.
@@ -454,8 +454,8 @@ pub fn build_mercadorias_query<'args>(
                 let (base_query, column) = if is_numeric_id {
                     (
                         format!(
-                            "SELECT 1 FROM Mercadoria_Atributos ma \
-                             WHERE ma.mercadoriaId = mercadorias.id \
+                            "SELECT 1 FROM MercadoriaAtributos ma \
+                             WHERE ma.mercadoriaId = Mercadorias.id \
                              AND ma.atributoId = {}",
                             key
                         ),
@@ -472,9 +472,9 @@ pub fn build_mercadorias_query<'args>(
 
                     (
                         format!(
-                            "SELECT 1 FROM Mercadoria_Atributos ma \
-                             JOIN atributos a ON a.id = ma.atributoId \
-                             WHERE ma.mercadoriaId = mercadorias.id \
+                            "SELECT 1 FROM MercadoriaAtributos ma \
+                             JOIN Atributos a ON a.id = ma.atributoId \
+                             WHERE ma.mercadoriaId = Mercadorias.id \
                              AND a.nome = '{}'",
                             safe_key
                         ),
@@ -529,7 +529,7 @@ mod tests {
     ///
     /// * mercadoria 1: estoque 5 na loja 1, 7 na loja 2, e uma linha
     ///   soft-deleted na loja 3
-    /// * mercadoria 2: sem nenhum registro em `estoques`
+    /// * mercadoria 2: sem nenhum registro em `Estoques`
     async fn seed_pool() -> sqlx::SqlitePool {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:")
             .await
@@ -537,7 +537,7 @@ mod tests {
 
         sqlx::raw_sql(
             r#"
-        CREATE TABLE mercadorias (
+        CREATE TABLE Mercadorias (
             id INTEGER PRIMARY KEY,
             key INTEGER NOT NULL,
             descricao TEXT NOT NULL,
@@ -550,7 +550,7 @@ mod tests {
             categoriaId INTEGER,
             deletedAt TEXT
         );
-        CREATE TABLE atributos (
+        CREATE TABLE Atributos (
             id INTEGER PRIMARY KEY,
             tipo TEXT NOT NULL,
             createdAt TEXT NOT NULL,
@@ -558,13 +558,13 @@ mod tests {
             nome TEXT NOT NULL,
             deletedAt TEXT
         );
-        CREATE TABLE Mercadoria_Atributos (
+        CREATE TABLE MercadoriaAtributos (
             valor TEXT NOT NULL,
             mercadoriaId INTEGER NOT NULL,
             atributoId INTEGER NOT NULL,
             PRIMARY KEY (mercadoriaId, atributoId)
         );
-        CREATE TABLE lojas (
+        CREATE TABLE Lojas (
             id INTEGER NOT NULL PRIMARY KEY,
             nome TEXT NOT NULL,
             CNPJ TEXT NOT NULL,
@@ -572,7 +572,7 @@ mod tests {
             updatedAt TEXT NOT NULL,
             deletedAt TEXT DEFAULT NULL
         );
-        CREATE TABLE estoques (
+        CREATE TABLE Estoques (
             id INTEGER NOT NULL PRIMARY KEY,
             mercadoriaId INTEGER NOT NULL,
             lojaId INTEGER NOT NULL,
@@ -582,18 +582,18 @@ mod tests {
             deletedAt TEXT DEFAULT NULL
         );
 
-        INSERT INTO mercadorias VALUES
+        INSERT INTO Mercadorias VALUES
             (1, 10, 'CAMISETA PRETA', 25.5, 59.9, NULL,
                 '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', 1, 1, NULL),
             (2, 11, 'CAMISETA BRANCA', 30, 70, NULL,
                 '2024-01-02T00:00:00.000Z', '2024-01-02T00:00:00.000Z', 1, 1, NULL);
 
-        INSERT INTO lojas VALUES
+        INSERT INTO Lojas VALUES
             (1, 'Timoteo', '12.345.678/0001-99', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             (2, 'Coronel Fabriciano', '98.765.432/0001-11', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             (3, 'Loja Apagada', '00.000.000/0001-00', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', '2024-06-01T00:00:00.000Z');
 
-        INSERT INTO estoques VALUES
+        INSERT INTO Estoques VALUES
             (1, 1, 1, 5, '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             (2, 1, 2, 7, '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             -- linha soft-deleted: `paranoid: true` a esconde do filtro também
@@ -699,7 +699,7 @@ mod tests {
     async fn estoque_apagado_nao_conta_como_estoque() {
         let pool = seed_pool().await;
 
-        sqlx::query("UPDATE estoques SET deletedAt = '2024-06-01T00:00:00.000Z' WHERE lojaId = 1")
+        sqlx::query("UPDATE Estoques SET deletedAt = '2024-06-01T00:00:00.000Z' WHERE lojaId = 1")
             .execute(&pool)
             .await
             .expect("falha ao apagar estoque");
@@ -794,7 +794,7 @@ mod tests {
         let pool = seed_pool().await;
 
         // Mercadoria 1: 5 (loja 1) + 7 (loja 2) = 12; mercadoria 2 não tem
-        // nenhuma linha em `estoques`, então total 0.
+        // nenhuma linha em `Estoques`, então total 0.
         let alto = ids(
             &pool,
             serde_json::json!({ "filter": { "estoqueTotal": { "gte": 12 } } }),
@@ -947,11 +947,11 @@ mod tests {
 
         // Antes disso, qualquer `sort_by` ia direto para o SQL: `estoque`
         // (que deixou de ser coluna) e `senha` (coluna que não existe em
-        // `mercadorias`) derrubavam a listagem com erro do SQLite.
+        // `Mercadorias`) derrubavam a listagem com erro do SQLite.
         for sort_by in [
             "estoque",
             "senha",
-            "id; DROP TABLE mercadorias",
+            "id; DROP TABLE Mercadorias",
             "estoqueJson",
             "",
         ] {
@@ -985,7 +985,7 @@ mod tests {
         let pool = seed_pool().await;
 
         sqlx::raw_sql(
-            "INSERT INTO mercadorias VALUES
+            "INSERT INTO Mercadorias VALUES
                 (3, 12, 'CAMISETA VERMELHA', 10, 20, NULL,
                     '2024-01-03T00:00:00.000Z', '2024-01-03T00:00:00.000Z', 1, 1, NULL)",
         )
@@ -1015,7 +1015,7 @@ mod tests {
             total.starts_with("ORDER BY (SELECT COALESCE(SUM(e.estoque), 0)"),
             "{total}"
         );
-        assert!(total.contains("e.mercadoriaId = mercadorias.id"), "{total}");
+        assert!(total.contains("e.mercadoriaId = Mercadorias.id"), "{total}");
         assert!(total.ends_with(" DESC"), "{total}");
 
         let por_loja = order_by_clause(Some("estoque.2"), Some("asc")).expect("ordenável");

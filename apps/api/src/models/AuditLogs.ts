@@ -117,7 +117,7 @@ export function getAuditChanges<T extends object>(
 }
 
 @Table({
-  tableName: "AuditLog",
+  tableName: "AuditLogs",
   timestamps: false,
   indexes: [
     {

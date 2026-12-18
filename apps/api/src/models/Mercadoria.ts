@@ -31,7 +31,7 @@ import EstoqueModel from "./Estoque";
 import LojasModel from "./Lojas";
 
 @Table({
-  tableName: "mercadorias",
+  tableName: "Mercadorias",
   paranoid: true,
 })
 export default class MercadoriaModel extends Model {
@@ -71,7 +71,7 @@ export default class MercadoriaModel extends Model {
   @Column(DataType.DECIMAL(10, 2))
   declare precoVenda: number;
 
-  // O estoque por loja não é coluna de `mercadorias`: vive em `Estoque`
+  // O estoque por loja não é coluna de `Mercadorias`: vive em `Estoques`
   // (uma linha por mercadoria/loja), exposto pela associação `estoque` abaixo.
 
   @AllowNull(true)

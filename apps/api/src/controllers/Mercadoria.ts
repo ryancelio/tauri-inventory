@@ -67,7 +67,7 @@ function caracteristicasParser(
 }
 
 /**
- * Normaliza o estoque recebido para gravação em `Estoque`.
+ * Normaliza o estoque recebido para gravação em `Estoques`.
  *
  * Devolve `null` quando o campo não veio no payload — o que significa "não
  * mexer no estoque", diferente de uma lista vazia, que significa "zerar tudo".
@@ -98,9 +98,9 @@ function estoqueParser(estoque: unknown) {
 }
 
 /**
- * Grava o estoque da mercadoria em `Estoque`, uma linha por loja.
+ * Grava o estoque da mercadoria em `Estoques`, uma linha por loja.
  *
- * `Estoque` é `paranoid`, então as linhas existentes são restauradas e
+ * `Estoques` é `paranoid`, então as linhas existentes são restauradas e
  * atualizadas em vez de recriadas — preservando o `id` e o `createdAt` que o
  * log de auditoria registra.
  *
@@ -162,7 +162,7 @@ async function syncEstoque(
     const existente = porLojaExistente.get(lojaId);
 
     if (existente) {
-      // `restore` antes do `update`: `Estoque` é `paranoid`, e o UPDATE de um
+      // `restore` antes do `update`: `Estoques` é `paranoid`, e o UPDATE de um
       // model paranoid só casa em linha sem `deletedAt` — na ordem inversa o
       // update não encontra a linha e o estoque fica gravado como removido.
       if (existente.deletedAt) {
@@ -186,7 +186,7 @@ async function syncEstoque(
  * que o log já usa para `caracteristicas` (`{ nome, valor }`), então a tela de
  * auditoria renderiza "Timoteo: 5 → 7" sem nenhuma mudança nela.
  *
- * @param anteriores Linhas de `Estoque` da mercadoria, como vêm do include.
+ * @param anteriores Linhas de `Estoques` da mercadoria, como vêm do include.
  * @param novos Payload normalizado por `estoqueParser`.
  */
 async function diffEstoque(
@@ -277,12 +277,12 @@ function sequelizeResponseParser(mercadoria: Mercadoria) {
  * Include do estoque por loja usado em todas as projeções que expõem
  * `mercadoria.estoque`.
  *
- * Sem restringir `attributes`, o Sequelize devolve a linha de `Estoque`
+ * Sem restringir `attributes`, o Sequelize devolve a linha de `Estoques`
  * inteira (`id`, `lojaId`, `estoque`, `createdAt`, `updatedAt`) e a `Lojas`
  * inteira (`id`, `nome`, `CNPJ`, `createdAt`, `updatedAt`).
  *
  * Isso não é opcional: o app POS deserializa a resposta em structs Rust com
- * campos obrigatórios — `Estoque` (`apps/pos/src-tauri/src/database/estoque.rs`)
+ * campos obrigatórios — `Estoques` (`apps/pos/src-tauri/src/database/estoque.rs`)
  * e `Loja` (`.../loja.rs`) — e o modo offline monta exatamente esse mesmo
  * formato via `json_object` em `off_mercadorias.rs`. Uma projeção mais estreita
  * (ex.: `attributes: ["estoque"]`) omite `createdAt`/`updatedAt` e o serde falha
@@ -314,9 +314,9 @@ export const criarMercadoria = async (
       mercadoria.key = maxKey.key;
     }
 
-    // `Estoque` é gravado logo após o create, já que a mercadoria precisa do id
+    // `Estoques` é gravado logo após o create, já que a mercadoria precisa do id
     // para ser a FK. Tira do payload para o insert não tentar uma coluna que
-    // `mercadorias` não tem mais.
+    // `Mercadorias` não tem mais.
     const estoque = estoqueParser(mercadoria.estoque);
     delete mercadoria.estoque;
 
@@ -471,7 +471,7 @@ export const relatorioMercadorias = async (
     const query = req.body;
 
     // O estoque por loja vem da associação `Estoque`; antes ele eram as colunas
-    // `estoque02/03/04` de `mercadorias`, que deixaram de existir.
+    // `estoque02/03/04` de `Mercadorias`, que deixaram de existir.
     const relatorioInclude: Includeable[] = [
       { association: "fabricante", attributes: ["id", "nome"] },
       {
@@ -583,7 +583,7 @@ export const alterarMercadoria = async (
     const caracteristicas = caracteristicasParser(mercadoria, id);
 
     // O estoque vem como lista `[{ lojaId, estoque }]`, mas `Mercadoria` não tem
-    // essa coluna — é gravado em `Estoque` logo abaixo. Tira do payload para o
+    // essa coluna — é gravado em `Estoques` logo abaixo. Tira do payload para o
     // `update` não tentar escrever uma coluna inexistente.
     const estoque = estoqueParser(mercadoria.estoque);
     delete mercadoria.estoque;
@@ -706,7 +706,7 @@ export const alterarMercadoria = async (
     }
 
     // `estoque` só é aplicado quando veio no corpo: um PUT sem estoque não deve
-    // apagar o que já está em `Estoque`. Quem não é admin só pode mexer na
+    // apagar o que já está em `Estoques`. Quem não é admin só pode mexer na
     // própria loja, então o resto do estoque fica fora do alcance.
     console.log({ id, estoque, lojasGerenciadas });
     if (estoque) {
@@ -956,10 +956,10 @@ export const listarMercadoriaKey = async (
       m.id,
       m.\`key\`,
       m.descricao
-    FROM mercadorias AS m
+    FROM Mercadorias AS m
     INNER JOIN (
       SELECT \`key\`, MIN(id) AS id
-      FROM mercadorias
+      FROM Mercadorias
       ${hasQuery ? "WHERE descricao LIKE :query" : ""}
       GROUP BY \`key\`
     ) AS examples
@@ -1000,10 +1000,10 @@ export const obterMercadoriaKey = async (
       m.id,
       m.\`key\`,
       m.descricao
-    FROM mercadorias AS m
+    FROM Mercadorias AS m
     INNER JOIN (
       SELECT \`key\`, MIN(id) AS id
-      FROM mercadorias
+      FROM Mercadorias
       WHERE \`key\` = :key
       GROUP BY \`key\`
     ) AS examples

@@ -1,5 +1,5 @@
 const createMercadoria = `
-    CREATE TABLE mercadorias (
+    CREATE TABLE Mercadorias (
     id INTEGER PRIMARY KEY,
     key INTEGER NOT NULL,
     descricao TEXT NOT NULL,
@@ -13,7 +13,7 @@ const createMercadoria = `
     deletedAt TEXT
 );`;
 const insertMercadoriaStatment =
-  "INSERT INTO mercadorias (id, key,descricao, precoCusto,precoVenda,observacoes,fabricanteId,categoriaId,createdAt,updatedAt,deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  "INSERT INTO Mercadorias (id, key,descricao, precoCusto,precoVenda,observacoes,fabricanteId,categoriaId,createdAt,updatedAt,deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 const createMercadoriaKey = `
   CREATE TABLE MercadoriaKeys (
@@ -23,7 +23,7 @@ const createMercadoriaKey = `
 const insertMercadoriaKeyStatement =
   "INSERT INTO MercadoriaKeys (key) VALUES (?);";
 
-const createAtributos = `CREATE TABLE atributos (
+const createAtributos = `CREATE TABLE Atributos (
     id INTEGER PRIMARY KEY,
     tipo TEXT NOT NULL,
     createdAt TEXT NOT NULL,
@@ -33,9 +33,9 @@ const createAtributos = `CREATE TABLE atributos (
 );`;
 
 const insertAtributosStatement =
-  "INSERT INTO atributos (id,nome,tipo,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
+  "INSERT INTO Atributos (id,nome,tipo,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
 
-const createMercadoriaAtributos = `CREATE TABLE Mercadoria_Atributos (
+const createMercadoriaAtributos = `CREATE TABLE MercadoriaAtributos (
     valor TEXT NOT NULL,
     mercadoriaId INTEGER NOT NULL,
     atributoId INTEGER NOT NULL,
@@ -44,9 +44,9 @@ const createMercadoriaAtributos = `CREATE TABLE Mercadoria_Atributos (
 );`;
 
 const insertMercadoriaAtributos = `
-INSERT INTO Mercadoria_atributos (valor,mercadoriaId,atributoId) VALUES (?,?,?)`;
+INSERT INTO MercadoriaAtributos (valor,mercadoriaId,atributoId) VALUES (?,?,?)`;
 
-const createCategoria = `CREATE TABLE categoria (
+const createCategoria = `CREATE TABLE Categorias (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
   grupoId INTEGER DEFAULT NULL,
@@ -55,9 +55,9 @@ const createCategoria = `CREATE TABLE categoria (
   deletedAt TEXT DEFAULT NULL
 );`;
 const insertCategoriaStatement =
-  "INSERT INTO categoria (id,nome,grupoId,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
+  "INSERT INTO Categorias (id,nome,grupoId,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
 
-const createFabricantes = `CREATE TABLE fabricantes (
+const createFabricantes = `CREATE TABLE Fabricantes (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
   createdAt TEXT NOT NULL,
@@ -66,9 +66,9 @@ const createFabricantes = `CREATE TABLE fabricantes (
 );`;
 
 const insertFabricantesStatement =
-  "INSERT INTO fabricantes (id,nome,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?)";
+  "INSERT INTO Fabricantes (id,nome,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?)";
 
-const createGrupos = `CREATE TABLE grupos (
+const createGrupos = `CREATE TABLE Grupos (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
   createdAt TEXT NOT NULL,
@@ -77,9 +77,9 @@ const createGrupos = `CREATE TABLE grupos (
 );`;
 
 const insertGruposStatement =
-  "INSERT INTO grupos (id,nome,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?)";
+  "INSERT INTO Grupos (id,nome,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?)";
 
-const createMercPhotos = `CREATE TABLE mercadoriaPhotos (
+const createMercPhotos = `CREATE TABLE MercadoriaPhotos (
   id INTEGER NOT NULL PRIMARY KEY,
   url TEXT NOT NULL,
   mercadoriaId INTEGER DEFAULT NULL,
@@ -88,9 +88,9 @@ const createMercPhotos = `CREATE TABLE mercadoriaPhotos (
   deletedAt TEXT DEFAULT NULL
 );`;
 const insertMercPhotosStatement =
-  "INSERT INTO mercadoriaPhotos (id,url,mercadoriaId,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
+  "INSERT INTO MercadoriaPhotos (id,url,mercadoriaId,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
 
-const createLojas = `CREATE TABLE lojas (
+const createLojas = `CREATE TABLE Lojas (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
   CNPJ TEXT NOT NULL,
@@ -100,11 +100,11 @@ const createLojas = `CREATE TABLE lojas (
 );`;
 
 const insertLojasStatement =
-  "INSERT INTO lojas (id,nome,CNPJ,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
+  "INSERT INTO Lojas (id,nome,CNPJ,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)";
 
-// `estoques` é a única fonte de verdade do estoque: substitui as colunas
-// `estoque02/03/04` de `mercadorias`. Uma linha por (mercadoria, loja).
-const createEstoques = `CREATE TABLE estoques (
+// `Estoques` é a única fonte de verdade do estoque: substitui as colunas
+// `estoque02/03/04` de `Mercadorias`. Uma linha por (mercadoria, loja).
+const createEstoques = `CREATE TABLE Estoques (
   id INTEGER NOT NULL PRIMARY KEY,
   mercadoriaId INTEGER NOT NULL,
   lojaId INTEGER NOT NULL,
@@ -113,17 +113,17 @@ const createEstoques = `CREATE TABLE estoques (
   updatedAt TEXT NOT NULL,
   deletedAt TEXT DEFAULT NULL
 );
-CREATE INDEX idx_estoques_mercadoriaId ON estoques (mercadoriaId);
-CREATE INDEX idx_estoques_lojaId ON estoques (lojaId);`;
+CREATE INDEX idx_Estoques_mercadoriaId ON Estoques (mercadoriaId);
+CREATE INDEX idx_Estoques_lojaId ON Estoques (lojaId);`;
 
 const insertEstoquesStatement =
-  "INSERT INTO estoques (id,mercadoriaId,lojaId,estoque,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?,?)";
+  "INSERT INTO Estoques (id,mercadoriaId,lojaId,estoque,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?,?)";
 
 // `lojaId` substitui a antiga coluna `local TEXT`, que era uma string hardcoded
 // ("02"/"03"/"04"). Espelha `UsuarioModel.lojaId` + `@BelongsTo(() => LojasModel)`
 // em `apps/api/src/models/Usuario.ts`. `ativo` espelha `UsuarioModel.ativo`
 // (o filtro da API chamava `active`, que não existe no model).
-const createUsuarios = `CREATE TABLE usuarios (
+const createUsuarios = `CREATE TABLE Usuarios (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
   funcao TEXT NOT NULL,
@@ -135,13 +135,13 @@ const createUsuarios = `CREATE TABLE usuarios (
   ativo INTEGER NOT NULL DEFAULT 1,
   deletedAt TEXT DEFAULT NULL
 );
-CREATE INDEX idx_usuarios_lojaId ON usuarios (lojaId);`;
+CREATE INDEX idx_Usuarios_lojaId ON Usuarios (lojaId);`;
 
 const insertUsuariosStatement =
-  "INSERT INTO usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)";
+  "INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)";
 
-  const createAuditLog = `
-  CREATE TABLE AuditLog (
+const createAuditLogs = `
+  CREATE TABLE AuditLogs (
   id INTEGER NOT NULL PRIMARY KEY,
   alvoTipo TEXT NOT NULL,
   alvoId INTEGER DEFAULT NULL,
@@ -152,7 +152,7 @@ const insertUsuariosStatement =
   ip TEXT DEFAULT NULL,
   usuarioId INTEGER DEFAULT NULL
 );`
-const insertAuditLogStatement = "INSERT INTO AuditLog (id,alvoTipo,alvoId,acao,nivel,dados,data,ip,usuarioId) VALUES (?,?,?,?,?,?,?,?,?)";
+const insertAuditLogsStatement = "INSERT INTO AuditLogs (id,alvoTipo,alvoId,acao,nivel,dados,data,ip,usuarioId) VALUES (?,?,?,?,?,?,?,?,?)";
 
 const sqliteCreateTable = {
   mercadoria: { create: createMercadoria, insert: insertMercadoriaStatment },
@@ -171,7 +171,7 @@ const sqliteCreateTable = {
   // mercPhotos: { create: createMercPhotos, insert: insertMercPhotosStatement },
   lojas: { create: createLojas, insert: insertLojasStatement },
   estoques: { create: createEstoques, insert: insertEstoquesStatement },
-  auditLogs: {create: createAuditLog, insert: insertAuditLogStatement},
+  auditLogs: { create: createAuditLogs, insert: insertAuditLogsStatement },
   usuarios: { create: createUsuarios, insert: insertUsuariosStatement },
 };
 

@@ -30,7 +30,7 @@ pub struct FabricanteDB {
     pub nome: String,
 }
 
-/// Linha da tabela `fabricantes` no SQLite local.
+/// Linha da tabela `Fabricantes` no SQLite local.
 #[derive(Debug, serde::Deserialize, serde::Serialize, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct SQLiteFabricante {

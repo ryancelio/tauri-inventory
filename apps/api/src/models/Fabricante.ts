@@ -11,7 +11,7 @@ import {
 import MercadoriaModel from "./Mercadoria";
 
 @Table({
-  tableName: "fabricantes",
+  tableName: "Fabricantes",
   paranoid: true,
 })
 export default class FabricanteModel extends Model<

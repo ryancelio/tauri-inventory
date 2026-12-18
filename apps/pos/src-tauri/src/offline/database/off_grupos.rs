@@ -17,13 +17,13 @@ pub async fn offline_get_grupos(
 ) -> Result<Vec<Grupo>, RustApiError> {
     let pool = get_db_pool(state, app)?;
 
-    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
+    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM Grupos WHERE deletedAt IS NULL")
         .fetch_all(&pool)
         .await
         .map_err(offline_db_err)?;
 
     let categorias: Vec<SQLiteCategoria> =
-        sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS NULL")
+        sqlx::query_as("SELECT * FROM Categorias WHERE deletedAt IS NULL")
             .fetch_all(&pool)
             .await
             .map_err(offline_db_err)?;

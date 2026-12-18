@@ -48,7 +48,7 @@ pub struct GrupoDBSent {
     pub nome: String,
 }
 
-/// Linha da tabela `grupos` no SQLite local.
+/// Linha da tabela `Grupos` no SQLite local.
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct SQLiteGrupo {

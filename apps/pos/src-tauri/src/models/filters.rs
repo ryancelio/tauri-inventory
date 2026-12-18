@@ -67,7 +67,7 @@ pub type JsonFilter = HashMap<String, FilterNode>;
 /// Filtro de estoque por loja.
 ///
 /// Espelha o `EstoqueFilter` de `packages/types/database/Mercadoria/Read.ts`: a
-/// chave é o id da loja (`lojas.id`) e o valor é um `NumberFilter` aplicado ao
+/// chave é o id da loja (`Lojas.id`) e o valor é um `NumberFilter` aplicado ao
 /// estoque daquela loja.
 ///
 /// Reaproveita [`JsonFilter`] porque o formato é idêntico ao de

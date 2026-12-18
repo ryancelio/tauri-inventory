@@ -154,7 +154,7 @@ function run() {
           safeValue(estoque.deletedAt),
         ]);
       }
-      // `usuarios` referencia `lojas` via `lojaId`, então precisa ser inserido
+      // `Usuarios` referencia `Lojas` via `lojaId`, então precisa ser inserido
       // depois dela para respeitar a chave estrangeira.
       for (const usuario of data.usuarios) {
         insertUsuarios.run([

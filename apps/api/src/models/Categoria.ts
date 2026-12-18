@@ -11,7 +11,7 @@ import {
 import GrupoModel from "./Grupo";
 
 @Table({
-  tableName: "categoria",
+  tableName: "Categorias",
   paranoid: true,
 })
 export default class CategoriaModel extends Model {

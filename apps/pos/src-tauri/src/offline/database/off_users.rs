@@ -9,7 +9,7 @@ use crate::{
     AppState, RustApiError,
 };
 
-/// Projeção de `usuarios` compartilhada por este módulo e por
+/// Projeção de `Usuarios` compartilhada por este módulo e por
 /// [`crate::offline::database::off_audit_logs`], que precisa do mesmo formato
 /// para resolver o `usuario` de cada audit log.
 ///
@@ -26,15 +26,15 @@ use crate::{
 /// Termina em espaço para que `{USUARIOS_SELECT}WHERE ...` funcione nos dois
 /// módulos.
 pub const USUARIOS_SELECT: &str = r#"SELECT
-    usuarios.id,
-    usuarios.nome,
-    usuarios.funcao,
-    usuarios.usuario,
-    usuarios.ativo,
-    usuarios.createdAt,
-    usuarios.updatedAt,
-    usuarios.deletedAt,
-    usuarios.ativo,
+    Usuarios.id,
+    Usuarios.nome,
+    Usuarios.funcao,
+    Usuarios.usuario,
+    Usuarios.ativo,
+    Usuarios.createdAt,
+    Usuarios.updatedAt,
+    Usuarios.deletedAt,
+    Usuarios.ativo,
     (
         SELECT json_object(
             'id', l.id,
@@ -43,10 +43,10 @@ pub const USUARIOS_SELECT: &str = r#"SELECT
             'createdAt', l.createdAt,
             'updatedAt', l.updatedAt
         )
-        FROM lojas AS l
-        WHERE l.id = usuarios.lojaId
+        FROM Lojas AS l
+        WHERE l.id = Usuarios.lojaId
     ) AS localJson
-FROM usuarios "#;
+FROM Usuarios "#;
 
 pub async fn offline_login(
     usuario: String,
@@ -63,7 +63,7 @@ async fn offline_login_with_pool(
     senha: String,
 ) -> Result<LoggedUser, RustApiError> {
     let user_response: (String, String) = match sqlx::query_as(
-        "SELECT usuario, senhaHash FROM usuarios WHERE usuario = ? AND ativo = 1 AND deletedAt IS NULL",
+        "SELECT usuario, senhaHash FROM Usuarios WHERE usuario = ? AND ativo = 1 AND deletedAt IS NULL",
     )
     .bind(usuario)
     .fetch_optional(pool)
@@ -109,7 +109,7 @@ async fn offline_login_with_pool(
         // `fetch_one` para não estourar com `RowNotFound` se o usuário for
         // desativado/apagado entre a checagem da senha e esta query.
         let logged_user = match sqlx::query_as::<Sqlite, SQLiteLoggedUser>(&format!(
-            "{USUARIOS_SELECT}WHERE usuarios.usuario = ? AND usuarios.ativo = 1 AND usuarios.deletedAt IS NULL"
+            "{USUARIOS_SELECT}WHERE Usuarios.usuario = ? AND Usuarios.ativo = 1 AND Usuarios.deletedAt IS NULL"
         ))
         .bind(user_response.0)
         .fetch_optional(pool)
@@ -161,17 +161,17 @@ pub async fn offline_get_usuarios(
     if get_deleted.unwrap_or(false) {
         qb.push(" WHERE 1 = 1 ");
     } else {
-        qb.push(" WHERE usuarios.deletedAt IS NULL ");
+        qb.push(" WHERE Usuarios.deletedAt IS NULL ");
     }
 
     if let Some(fltr) = filter {
         if let Some(local_id) = fltr.local_id {
-            qb.push(" AND usuarios.lojaId = ").push_bind(local_id);
+            qb.push(" AND Usuarios.lojaId = ").push_bind(local_id);
         }
 
         if let Some(ativo) = fltr.ativo {
             // `ativo` é INTEGER no SQLite; o `bind` já converte o bool.
-            qb.push(" AND usuarios.ativo = ").push_bind(ativo);
+            qb.push(" AND Usuarios.ativo = ").push_bind(ativo);
         }
     }
 
@@ -203,7 +203,7 @@ mod tests {
             .expect("falha ao abrir o banco em memória");
 
         let schema = r#"
-        CREATE TABLE lojas (
+        CREATE TABLE Lojas (
             id INTEGER NOT NULL PRIMARY KEY,
             nome TEXT NOT NULL,
             CNPJ TEXT NOT NULL,
@@ -211,7 +211,7 @@ mod tests {
             updatedAt TEXT NOT NULL,
             deletedAt TEXT DEFAULT NULL
         );
-        CREATE TABLE usuarios (
+        CREATE TABLE Usuarios (
             id INTEGER NOT NULL PRIMARY KEY,
             nome TEXT NOT NULL,
             funcao TEXT NOT NULL,
@@ -243,7 +243,7 @@ mod tests {
         ];
 
         for (id, nome, cnpj, deleted) in lojas {
-            sqlx::query("INSERT INTO lojas (id,nome,CNPJ,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)")
+            sqlx::query("INSERT INTO Lojas (id,nome,CNPJ,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?)")
                 .bind(id)
                 .bind(nome)
                 .bind(cnpj)
@@ -273,7 +273,7 @@ mod tests {
         ];
 
         for (id, nome, funcao, usuario, loja_id, ativo, deleted) in usuarios {
-            sqlx::query("INSERT INTO usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
+            sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
                 .bind(id)
                 .bind(nome)
                 .bind(funcao)
@@ -304,15 +304,15 @@ mod tests {
         if get_deleted {
             qb.push(" WHERE 1 = 1 ");
         } else {
-            qb.push(" WHERE usuarios.deletedAt IS NULL ");
+            qb.push(" WHERE Usuarios.deletedAt IS NULL ");
         }
 
         if let Some(fltr) = filter {
             if let Some(local_id) = fltr.local_id {
-                qb.push(" AND usuarios.lojaId = ").push_bind(local_id);
+                qb.push(" AND Usuarios.lojaId = ").push_bind(local_id);
             }
             if let Some(ativo) = fltr.ativo {
-                qb.push(" AND usuarios.ativo = ").push_bind(ativo);
+                qb.push(" AND Usuarios.ativo = ").push_bind(ativo);
             }
         }
 
@@ -364,7 +364,7 @@ mod tests {
     async fn loja_id_pendurado_degrada_em_vez_de_erro() {
         let pool = seed_pool().await;
 
-        sqlx::query("INSERT INTO usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
             .bind(99)
             .bind("Sem Loja")
             .bind("vendedor")
@@ -372,7 +372,7 @@ mod tests {
             .bind("$2b$10$hashedplaceholderplaceholderplaceholderplace")
             .bind("2024-01-01T00:00:00.000Z")
             .bind("2024-01-01T00:00:00.000Z")
-            .bind(4242) // não existe em `lojas`
+            .bind(4242) // não existe em `Lojas`
             .bind(1)
             .bind(None::<String>)
             .execute(&pool)
@@ -422,7 +422,7 @@ mod tests {
     async fn logged_user_serializa_com_local_aninhado() {
         let pool = seed_pool().await;
         let rows: Vec<SQLiteLoggedUser> =
-            sqlx::query_as(&format!("{USUARIOS_SELECT}WHERE usuarios.id = 1"))
+            sqlx::query_as(&format!("{USUARIOS_SELECT}WHERE Usuarios.id = 1"))
                 .fetch_all(&pool)
                 .await
                 .unwrap();
@@ -436,7 +436,7 @@ mod tests {
     async fn colunas_achatadas_nao_vazam_para_o_payload() {
         let pool = seed_pool().await;
         let rows: Vec<SQLiteUsuarioListing> =
-            sqlx::query_as(&format!("{USUARIOS_SELECT}WHERE usuarios.id = 1"))
+            sqlx::query_as(&format!("{USUARIOS_SELECT}WHERE Usuarios.id = 1"))
                 .fetch_all(&pool)
                 .await
                 .unwrap();
@@ -542,7 +542,7 @@ mod tests {
     async fn funcao_invalida_vira_erro_em_vez_de_panic() {
         let pool = seed_pool().await;
 
-        sqlx::query("INSERT INTO usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
             .bind(100)
             .bind("Função Ruim")
             .bind("gerente-chefe")
@@ -558,7 +558,7 @@ mod tests {
             .unwrap();
 
         let rows: Vec<SQLiteUsuarioListing> =
-            sqlx::query_as(&format!("{USUARIOS_SELECT}WHERE usuarios.id = 100"))
+            sqlx::query_as(&format!("{USUARIOS_SELECT}WHERE Usuarios.id = 100"))
                 .fetch_all(&pool)
                 .await
                 .unwrap();
@@ -573,7 +573,7 @@ mod tests {
         let pool = seed_pool().await;
         let hash = bcrypt::hash("segredo", 4).expect("falha ao gerar hash de teste");
 
-        sqlx::query("UPDATE usuarios SET senhaHash = ? WHERE id IN (1, 4, 5)")
+        sqlx::query("UPDATE Usuarios SET senhaHash = ? WHERE id IN (1, 4, 5)")
             .bind(hash)
             .execute(&pool)
             .await
@@ -603,7 +603,7 @@ mod tests {
 
         // O mesmo seletor que `off_audit_logs::load_usuarios_por_id` usa.
         let usuarios: Vec<SQLiteLoggedUser> = sqlx::query_as(&format!(
-            "{USUARIOS_SELECT}WHERE usuarios.deletedAt IS NULL"
+            "{USUARIOS_SELECT}WHERE Usuarios.deletedAt IS NULL"
         ))
         .fetch_all(&pool)
         .await

@@ -13,7 +13,7 @@ import AtributoModel from "./Atributo";
 import MercadoriaModel from "./Mercadoria";
 
 @Table({
-  tableName: "Mercadoria_Atributos",
+  tableName: "MercadoriaAtributos",
   paranoid: false,
   timestamps: false,
 })

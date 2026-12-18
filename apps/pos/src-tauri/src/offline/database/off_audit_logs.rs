@@ -73,7 +73,7 @@ pub async fn usuarios_por_id(
     pool: &sqlx::Pool<sqlx::Sqlite>,
 ) -> Result<HashMap<i32, LoggedUser>, RustApiError> {
     let usuarios: Vec<SQLiteLoggedUser> = sqlx::query_as(&format!(
-        "{USUARIOS_SELECT}WHERE usuarios.deletedAt IS NULL"
+        "{USUARIOS_SELECT}WHERE Usuarios.deletedAt IS NULL"
     ))
     .fetch_all(pool)
     .await
@@ -106,7 +106,7 @@ async fn query_audit_logs(
 
     let usuarios = usuarios_por_id(&pool).await?;
 
-    let mut data_builder = QueryBuilder::new("SELECT * FROM AuditLog");
+    let mut data_builder = QueryBuilder::new("SELECT * FROM AuditLogs");
     apply_log_filters(&mut data_builder, target, user_id, action, level);
     data_builder
         // Espelha o `order: [["id", "DESC"]]` da API.
@@ -122,7 +122,7 @@ async fn query_audit_logs(
         .await
         .map_err(offline_db_err)?;
 
-    let mut count_builder = QueryBuilder::new("SELECT COUNT(*) FROM AuditLog");
+    let mut count_builder = QueryBuilder::new("SELECT COUNT(*) FROM AuditLogs");
     apply_log_filters(&mut count_builder, target, user_id, action, level);
 
     let count: i32 = count_builder

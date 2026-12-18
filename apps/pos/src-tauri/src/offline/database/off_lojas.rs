@@ -13,7 +13,7 @@ pub async fn offline_get_lojas(
 ) -> Result<Vec<Loja>, RustApiError> {
     let pool = get_db_pool(state, app)?;
 
-    let lojas = sqlx::query_as::<Sqlite, SQLiteLoja>("SELECT * FROM lojas WHERE deletedAt IS NULL")
+    let lojas = sqlx::query_as::<Sqlite, SQLiteLoja>("SELECT * FROM Lojas WHERE deletedAt IS NULL")
         .fetch_all(&pool)
         .await
         .map_err(offline_db_err)?;

@@ -28,7 +28,7 @@ export default sequelize;
 /**
  * Escaping do dialeto (MySQL), para módulos que montam SQL à mão.
  *
- * Existe porque o filtro de estoque precisa de uma subquery sobre `Estoque`, e
+ * Existe porque o filtro de estoque precisa de uma subquery sobre `Estoques`, e
  * `Sequelize.literal()` aceita um argumento só — não tem replacements. Passar o
  * valor por `escape` é o que mantém a interpolação segura.
  */

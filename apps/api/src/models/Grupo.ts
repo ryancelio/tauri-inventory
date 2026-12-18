@@ -13,7 +13,7 @@ import {
 } from "sequelize-typescript";
 
 @Table({
-  tableName: "grupos",
+  tableName: "Grupos",
   paranoid: true,
 })
 export default class GrupoModel extends Model {

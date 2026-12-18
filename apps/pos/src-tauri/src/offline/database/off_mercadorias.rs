@@ -102,10 +102,10 @@ pub async fn offline_get_similar_mercs(
 
     let sim_mercs: Vec<SQLiteSimilarMerc> = sqlx::query_as(
         r#"SELECT
-    mercadorias.id,
-    mercadorias.key,
-    mercadorias.descricao,
-    mercadorias.precoVenda,
+    Mercadorias.id,
+    Mercadorias.key,
+    Mercadorias.descricao,
+    Mercadorias.precoVenda,
     (
         SELECT json_group_array(
             json_object(
@@ -115,9 +115,9 @@ pub async fn offline_get_similar_mercs(
                 'valor', ma.valor
             )
         )
-        FROM Mercadoria_Atributos ma
-        JOIN atributos a ON a.id = ma.atributoId
-        WHERE ma.mercadoriaId = mercadorias.id
+        FROM MercadoriaAtributos ma
+        JOIN Atributos a ON a.id = ma.atributoId
+        WHERE ma.mercadoriaId = Mercadorias.id
     ) AS caracteristicasJson,
     (
         SELECT json_group_array(
@@ -135,13 +135,13 @@ pub async fn offline_get_similar_mercs(
                 )
             )
         )
-        FROM estoques e
-        JOIN lojas l ON l.id = e.lojaId
-        WHERE e.mercadoriaId = mercadorias.id
+        FROM Estoques e
+        JOIN Lojas l ON l.id = e.lojaId
+        WHERE e.mercadoriaId = Mercadorias.id
           AND e.deletedAt IS NULL
           AND l.deletedAt IS NULL
     ) AS estoqueJson
-FROM mercadorias
+FROM Mercadorias
 WHERE key = ?"#,
     )
     .bind(key)
@@ -204,10 +204,10 @@ pub async fn offline_get_mercadoria_key_listing(
             m.id,
             m.`key`,
             m.descricao
-        FROM mercadorias AS m
+        FROM Mercadorias AS m
         INNER JOIN (
             SELECT `key`, MIN(id) AS id
-            FROM mercadorias
+            FROM Mercadorias
         "#,
     );
     if let Some(query) = query {
@@ -246,10 +246,10 @@ SELECT
     m.id,
     m.key,
     m.descricao
-FROM mercadorias AS m
+FROM Mercadorias AS m
 INNER JOIN (
     SELECT key , MIN(id) AS id
-    FROM mercadorias
+    FROM Mercadorias
     WHERE key = ?
     GROUP BY key
 )   AS examples
@@ -274,7 +274,7 @@ pub async fn offline_get_simple_merc(
     let pool = get_db_pool(state, app)?;
 
     sqlx::query_as::<_, MercadoriaSimple>(
-        "SELECT id,descricao FROM mercadorias WHERE descricao LIKE ? ORDER BY descricao ASC LIMIT 100",
+        "SELECT id,descricao FROM Mercadorias WHERE descricao LIKE ? ORDER BY descricao ASC LIMIT 100",
     )
     .bind(format!("%{}%", search.to_ascii_lowercase()))
     .fetch_all(&pool)
@@ -305,7 +305,7 @@ mod tests {
             .expect("falha ao abrir o banco em memória");
 
         let schema = r#"
-        CREATE TABLE mercadorias (
+        CREATE TABLE Mercadorias (
             id INTEGER PRIMARY KEY,
             key INTEGER NOT NULL,
             descricao TEXT NOT NULL,
@@ -318,7 +318,7 @@ mod tests {
             categoriaId INTEGER,
             deletedAt TEXT
         );
-        CREATE TABLE atributos (
+        CREATE TABLE Atributos (
             id INTEGER PRIMARY KEY,
             tipo TEXT NOT NULL,
             createdAt TEXT NOT NULL,
@@ -326,13 +326,13 @@ mod tests {
             nome TEXT NOT NULL,
             deletedAt TEXT
         );
-        CREATE TABLE Mercadoria_Atributos (
+        CREATE TABLE MercadoriaAtributos (
             valor TEXT NOT NULL,
             mercadoriaId INTEGER NOT NULL,
             atributoId INTEGER NOT NULL,
             PRIMARY KEY (mercadoriaId, atributoId)
         );
-        CREATE TABLE lojas (
+        CREATE TABLE Lojas (
             id INTEGER NOT NULL PRIMARY KEY,
             nome TEXT NOT NULL,
             CNPJ TEXT NOT NULL,
@@ -340,7 +340,7 @@ mod tests {
             updatedAt TEXT NOT NULL,
             deletedAt TEXT DEFAULT NULL
         );
-        CREATE TABLE estoques (
+        CREATE TABLE Estoques (
             id INTEGER NOT NULL PRIMARY KEY,
             mercadoriaId INTEGER NOT NULL,
             lojaId INTEGER NOT NULL,
@@ -349,24 +349,24 @@ mod tests {
             updatedAt TEXT NOT NULL,
             deletedAt TEXT DEFAULT NULL
         );
-        CREATE INDEX idx_estoques_mercadoriaId ON estoques (mercadoriaId);
+        CREATE INDEX idx_Estoques_mercadoriaId ON Estoques (mercadoriaId);
 
-        INSERT INTO mercadorias VALUES
+        INSERT INTO Mercadorias VALUES
             (1, 10, 'CAMISETA PRETA', 25.5, 59.9, NULL,
                 '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', 1, 1, NULL),
             (2, 11, 'CAMISETA BRANCA', 30, 70, NULL,
                 '2024-01-02T00:00:00.000Z', '2024-01-02T00:00:00.000Z', 1, 1, NULL);
 
-        INSERT INTO atributos VALUES
+        INSERT INTO Atributos VALUES
             (1, 'text', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', 'cor', NULL);
-        INSERT INTO Mercadoria_Atributos VALUES ('preto', 1, 1);
+        INSERT INTO MercadoriaAtributos VALUES ('preto', 1, 1);
 
-        INSERT INTO lojas VALUES
+        INSERT INTO Lojas VALUES
             (1, 'Timoteo', '12.345.678/0001-99', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             (2, 'Coronel Fabriciano', '98.765.432/0001-11', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             (3, 'Loja Apagada', '00.000.000/0001-00', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', '2024-06-01T00:00:00.000Z');
 
-        INSERT INTO estoques VALUES
+        INSERT INTO Estoques VALUES
             (1, 1, 1, 5, '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             (2, 1, 2, 7, '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z', NULL),
             -- soft-deleted: espelhando `paranoid: true`, não pode aparecer no payload

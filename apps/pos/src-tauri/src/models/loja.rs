@@ -23,7 +23,7 @@ pub struct CreateLojaPayload {
     pub cnpj: String,
 }
 
-/// Linha da tabela `lojas` no SQLite local.
+/// Linha da tabela `Lojas` no SQLite local.
 #[derive(serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct SQLiteLoja {

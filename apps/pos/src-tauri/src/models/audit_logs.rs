@@ -48,7 +48,7 @@ pub struct AuditLog {
     pub ip: Option<String>,
 }
 
-/// Linha da tabela `AuditLog` no SQLite local.
+/// Linha da tabela `AuditLogs` no SQLite local.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct SQLiteAuditLog {

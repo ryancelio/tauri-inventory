@@ -13,7 +13,7 @@ pub async fn offline_get_atributos(
     let pool = get_db_pool(state, app)?;
 
     let atributos: Vec<SQLiteAtributo> =
-        sqlx::query_as("SELECT * FROM atributos WHERE deletedAt IS NULL")
+        sqlx::query_as("SELECT * FROM Atributos WHERE deletedAt IS NULL")
             .fetch_all(&pool)
             .await
             .map_err(offline_db_err)?;

@@ -38,7 +38,7 @@ pub struct Mercadoria {
     pub caracteristicas: Option<Vec<Caracteristicas>>,
     /// Estoque por loja, desserializado da coluna JSON `estoqueJson` da
     /// projeção `MERCADORIAS_SELECT`. Substitui as antigas colunas
-    /// `estoque02/03/04` de `mercadorias`.
+    /// `estoque02/03/04` de `Mercadorias`.
     pub estoque: Vec<Estoque>,
     pub observacoes: Option<String>,
     pub preco_custo: String,
@@ -76,7 +76,7 @@ pub struct MercadoriaCreate {
     pub descricao: String,
     pub fabricante_id: i32,
     pub categoria_id: i32,
-    /// Estoque por loja, gravado na tabela `estoques`. Substitui
+    /// Estoque por loja, gravado na tabela `Estoques`. Substitui
     /// `estoque02`/`estoque03`/`estoque04`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estoque: Option<Vec<EstoqueInput>>,
@@ -86,7 +86,7 @@ pub struct MercadoriaCreate {
     pub preco_venda: f64,
 }
 
-/// Uma linha de `estoques`: o estoque da mercadoria numa loja.
+/// Uma linha de `Estoques`: o estoque da mercadoria numa loja.
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct EstoqueInput {
@@ -107,7 +107,7 @@ pub struct MercadoriaUpdate {
     pub fabricante_id: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub categoria_id: Option<Option<i32>>,
-    /// Estoque por loja, gravado na tabela `estoques`. `None` significa "não
+    /// Estoque por loja, gravado na tabela `Estoques`. `None` significa "não
     /// mexer no estoque"; lista vazia significa "sem estoque em nenhuma loja".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estoque: Option<Vec<EstoqueInput>>,
@@ -154,20 +154,20 @@ pub struct MercadoriaInternalFilter {
     pub fabricante_id: Option<NumberFilter>,
     pub categoria_id: Option<NumberFilter>,
     pub grupo_id: Option<NumberFilter>,
-    /// Estoque por loja: chave = `lojas.id`, valor = filtro numérico aplicado
-    /// a `estoques.estoque` naquela loja.
+    /// Estoque por loja: chave = `Lojas.id`, valor = filtro numérico aplicado
+    /// a `Estoques.estoque` naquela loja.
     ///
     /// Substitui os antigos campos fixos `estoque02`/`estoque03`/`estoque04`.
     /// Lojas são ANDed: `{"1": {gt: 0}, "2": {gt: 0}}` = estoque positivo na
     /// loja 1 **e** na 2.
     pub estoque: Option<EstoqueFilter>,
-    /// Filtro sobre o **estoque total** (soma de `estoques.estoque` em todas as
+    /// Filtro sobre o **estoque total** (soma de `Estoques.estoque` em todas as
     /// lojas não apagadas), o espelho de `getEstoqueTotal` no front-end.
     ///
     /// Fora de `estoque` de propósito: as chaves daquele mapa são ids de loja
     /// validados como dígitos, e chave inválida é descartada em silêncio — um
     /// pseudo-computado ali viraria um filtro que discretamente não faz nada.
-    /// Mercadoria sem linha em `estoques` tem total 0.
+    /// Mercadoria sem linha em `Estoques` tem total 0.
     pub estoque_total: Option<NumberFilter>,
     pub caracteristicas: Option<JsonFilter>,
     pub observacoes: Option<StringFilter>,
@@ -203,7 +203,7 @@ pub struct MercReportFabricante {
     pub nome: String,
 }
 
-/// Uma linha de `estoques` no relatório: o estoque da mercadoria numa loja.
+/// Uma linha de `Estoques` no relatório: o estoque da mercadoria numa loja.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportEstoque {

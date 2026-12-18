@@ -4,7 +4,7 @@ import LojasModel from "./Lojas";
 import { Mercadoria } from "./models";
 
 @Table({
-  tableName: "Estoque",
+  tableName: "Estoques",
   paranoid: true,
 })
 export default class EstoqueModel extends Model{

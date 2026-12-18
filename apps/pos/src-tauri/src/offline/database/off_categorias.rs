@@ -18,12 +18,12 @@ pub async fn offline_get_categorias(
     let pool = get_db_pool(state, app)?;
 
     let categorias: Vec<SQLiteCategoria> =
-        sqlx::query_as("SELECT * FROM categoria WHERE deletedAt IS null")
+        sqlx::query_as("SELECT * FROM Categorias WHERE deletedAt IS null")
             .fetch_all(&pool)
             .await
             .map_err(offline_db_err)?;
 
-    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM grupos WHERE deletedAt IS NULL")
+    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM Grupos WHERE deletedAt IS NULL")
         .fetch_all(&pool)
         .await
         .map_err(offline_db_err)?;
@@ -50,13 +50,13 @@ pub async fn offline_get_single_categoria(
 ) -> Result<Categoria, RustApiError> {
     let pool = get_db_pool(state, app)?;
 
-    let categoria: SQLiteCategoria = sqlx::query_as("SELECT * FROM categoria WHERE id = ?")
+    let categoria: SQLiteCategoria = sqlx::query_as("SELECT * FROM Categorias WHERE id = ?")
         .bind(id)
         .fetch_one(&pool)
         .await
         .map_err(offline_db_err)?;
 
-    let grupo: SQLiteGrupo = sqlx::query_as("SELECT * FROM grupos WHERE id = ?")
+    let grupo: SQLiteGrupo = sqlx::query_as("SELECT * FROM Grupos WHERE id = ?")
         .bind(categoria.grupo_id)
         .fetch_one(&pool)
         .await

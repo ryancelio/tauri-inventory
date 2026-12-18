@@ -66,12 +66,12 @@ function buildEstoquePredicates(
 }
 
 /**
- * Estoque **total** da mercadoria da linha corrente: soma de `Estoque.estoque`
- * em todas as lojas não apagadas, correlacionada ao `mercadorias.id` da query.
+ * Estoque **total** da mercadoria da linha corrente: soma de `Estoques.estoque`
+ * em todas as lojas não apagadas, correlacionada ao `Mercadorias.id` da query.
  *
- * `COALESCE(..., 0)` faz mercadoria sem nenhuma linha em `Estoque` ter total 0,
+ * `COALESCE(..., 0)` faz mercadoria sem nenhuma linha em `Estoques` ter total 0,
  * igual ao `getEstoqueTotal` do front-end. Os dois `deletedAt IS NULL` espelham
- * o `paranoid: true` dos models `EstoqueModel`/`LojasModel` — e o mesmo filtro
+ * o `paranoid: true` dos models `EstoqueModel`/`LojasModel` (`Estoques`/`Lojas`) — e o mesmo filtro
  * que a cláusula por loja já aplica, para "total" e "total na loja X" não
  * discordarem sobre o que conta.
  *
@@ -79,7 +79,7 @@ function buildEstoquePredicates(
  * chegar **já validado como inteiro**, porque não há binding aqui.
  *
  * O alias da tabela principal é o nome da classe do model (`MercadoriaModel`),
- * que é o que o Sequelize usa em `FROM mercadorias AS <nome>`; derivar de
+ * que é o que o Sequelize usa em `FROM Mercadorias AS <nome>`; derivar de
  * `MercadoriaModel.name` evita que um rename da classe quebre o SQL em silêncio.
  */
 function estoqueTotalSql(lojaId?: number): string {
@@ -87,7 +87,7 @@ function estoqueTotalSql(lojaId?: number): string {
     lojaId === undefined ? "" : ` AND e.lojaId = ${escape(lojaId)}`;
 
   return `(SELECT COALESCE(SUM(e.estoque), 0)
-              FROM Estoque e
+              FROM Estoques e
               JOIN Lojas l ON l.id = e.lojaId
              WHERE e.mercadoriaId = \`${MercadoriaModel.name}\`.id
                AND e.deletedAt IS NULL
@@ -95,9 +95,9 @@ function estoqueTotalSql(lojaId?: number): string {
 }
 
 /**
- * Filtro de estoque por loja → subquery sobre `Estoque`/`Lojas`.
+ * Filtro de estoque por loja → subquery sobre `Estoques`/`Lojas`.
  *
- * O estoque deixou de ser coluna de `mercadorias` (era `estoque02/03/04`), então
+ * O estoque deixou de ser coluna de `Mercadorias` (era `estoque02/03/04`), então
  * cada loja vira um `Op.in` sobre os `mercadoriaId` elegíveis. Como as lojas
  * selecionadas eram combinadas com AND antes (`estoque02 > 0 AND estoque03 > 0`),
  * cada uma entra como um item do `Op.and` da query principal.
@@ -129,7 +129,7 @@ function buildEstoqueClause(
 
     const subquery = sequelize.literal(
       `(SELECT e.mercadoriaId
-          FROM Estoque e
+          FROM Estoques e
           JOIN Lojas l ON l.id = e.lojaId
          WHERE e.lojaId = ${escape(Number(lojaId))}
            AND e.deletedAt IS NULL
@@ -152,9 +152,9 @@ function buildEstoqueClause(
  * por linha, então a comparação acontece no próprio predicado
  * (`<subquery> >= 10`).
  *
- * `Estoque` não é coluna de `mercadorias`, então isto precisa ser interceptado
+ * `Estoques` não é coluna de `Mercadorias`, então isto precisa ser interceptado
  * antes do tratamento genérico de coluna — senão o Sequelize tentaria gerar
- * `mercadorias.estoqueTotal` e a query quebraria.
+ * `Mercadorias.estoqueTotal` e a query quebraria.
  */
 function buildEstoqueTotalClause(
   conditions: Record<string, any>,
@@ -194,7 +194,7 @@ export async function buildWhereClause<T>(
     )
       continue;
 
-    // Tratamento para a tabela de junção (pode usar a key "caracteristicas" ou "atributos")
+    // Tratamento para a tabela de junção `MercadoriaAtributos` (pode usar a key "caracteristicas" ou "atributos")
     if (column === "caracteristicas") {
       let matchingIds: number[] | null = null;
 
@@ -268,8 +268,8 @@ export async function buildWhereClause<T>(
       continue;
     }
 
-    // Estoque por loja: não é coluna de `mercadorias`, então precisa virar
-    // subquery sobre `Estoque`/`Lojas` antes de cair no tratamento genérico
+    // Estoque por loja: não é coluna de `Mercadorias`, então precisa virar
+    // subquery sobre `Estoques`/`Lojas` antes de cair no tratamento genérico
     // abaixo (que resolveria `estoque` como atributo e quebraria a query).
     if (column === "estoque") {
       buildEstoqueClause(conditions as Record<string, any>, where);
@@ -364,10 +364,10 @@ export function getAdditionalFilters<T>(query: BaseQuery<T>): {
 }
 
 /**
- * Colunas reais de `mercadorias` aceitas em `sortBy`.
+ * Colunas reais de `Mercadorias` aceitas em `sortBy`.
  *
  * `getAdditionalFilters` repassa o `sortBy` cru para o `ORDER BY`, e uma coluna
- * inexistente vira erro de SQL (500) — com `estoque` fora de `mercadorias`,
+ * inexistente vira erro de SQL (500) — com `estoque` fora de `Mercadorias`,
  * `sortBy=estoque` quebrava a listagem inteira. O whitelist transforma isso em
  * "ignora a ordenação".
  */
@@ -393,7 +393,7 @@ const ESTOQUE_LOJA_SORT_KEY = /^estoque\.(\d+)$/;
 /**
  * Ordenação da listagem de mercadorias.
  *
- * `estoque` não é coluna de `mercadorias` (o estoque vive em `Estoque`), então
+ * `estoque` não é coluna de `Mercadorias` (o estoque vive em `Estoques`), então
  * ordenar por quantidade vira uma subquery correlacionada no `ORDER BY`:
  *
  * - `estoqueTotal` → soma em todas as lojas;

@@ -16,9 +16,9 @@ pub async fn offline_get_fabricantes(
     // Por padrão esconde os fabricantes deletados (model `paranoid: true`).
     // `get_deleted = true` é usado pelos filtros de auditoria.
     let sql = if get_deleted.unwrap_or(false) {
-        "SELECT * FROM fabricantes"
+        "SELECT * FROM Fabricantes"
     } else {
-        "SELECT * FROM fabricantes WHERE deletedAt IS NULL"
+        "SELECT * FROM Fabricantes WHERE deletedAt IS NULL"
     };
 
     let fabricantes: Vec<SQLiteFabricante> = sqlx::query_as(sql)
@@ -36,7 +36,7 @@ pub async fn offline_get_single_fabricante(
 ) -> Result<Fabricante, RustApiError> {
     let pool = get_db_pool(state, app)?;
 
-    let fabricante: SQLiteFabricante = sqlx::query_as("SELECT * FROM fabricantes WHERE id = ?")
+    let fabricante: SQLiteFabricante = sqlx::query_as("SELECT * FROM Fabricantes WHERE id = ?")
         .bind(id)
         .fetch_one(&pool)
         .await

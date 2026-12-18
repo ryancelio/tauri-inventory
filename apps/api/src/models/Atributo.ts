@@ -12,7 +12,7 @@ import MercadoriaAtributosModel from "./MercadoriaAtributos";
 import { DataTypes } from "sequelize";
 
 @Table({
-  tableName: "atributos",
+  tableName: "Atributos",
   paranoid: true,
 })
 export default class AtributoModel extends Model {

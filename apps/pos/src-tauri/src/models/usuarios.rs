@@ -78,7 +78,7 @@ pub struct LoginPayload {
 /// Filtros de `get_usuarios`.
 ///
 /// `local_id` substitui o antigo `local: Option<String>` ("02"/"03"/"04"): a
-/// coluna agora é `usuarios.lojaId` e a loja é uma entidade, não um código.
+/// coluna agora é `Usuarios.lojaId` e a loja é uma entidade, não um código.
 /// `ativo` substitui `active`, que nunca existiu no model.
 #[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -92,7 +92,7 @@ pub struct UsuarioListFilter {
 /// Payload de criação enviado para a API.
 ///
 /// `lojaId` substitui a antiga string `local` ("02"/"03"/"04"): a loja é uma
-/// entidade (`ILoja`) e a coluna é `usuarios.lojaId`. É o mesmo nome que
+/// entidade (`ILoja`) e a coluna é `Usuarios.lojaId`. É o mesmo nome que
 /// `createUsuarioSchema` em `packages/types/database/Usuario.ts` exige — se
 /// divergir, o `safeParse` do servidor responde 400 antes do `Usuario.create`.
 #[derive(Serialize, Deserialize)]

@@ -59,7 +59,7 @@ export function formDataToMercadoria(formData: FormData): MercadoriaCreate{
 
   // O estoque não é mais coluna de `mercadoria`: o formulário manda um campo
   // `estoque[<lojaId>]` por loja e aqui eles viram a lista `[{ lojaId, estoque }]`
-  // que a API grava na tabela `Estoque`.
+  // que a API grava na tabela `Estoques`.
   const estoque = Object.keys(data).reduce((acc: any[], key) => {
     const match = key.match(/^estoque\[(\d+)\]$/);
     if (!match) return acc;

@@ -5,7 +5,7 @@ import { Funcao, ILoja } from "@tauri-inventory/types";
 import LojasModel from "./Lojas";
 
 @Table({
-  tableName: "usuarios",
+  tableName: "Usuarios",
   paranoid: true,
 })
 export default class UsuarioModel extends Model {

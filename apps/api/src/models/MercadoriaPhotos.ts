@@ -14,7 +14,7 @@ import MercadoriaModel from "./Mercadoria";
 import { getUploadFolder } from "../controllers/MercPhotos";
 
 @Table({
-  tableName: "mercadoriaPhotos",
+  tableName: "MercadoriaPhotos",
   paranoid: true,
 })
 export default class MercadoriaPhotosModel extends Model {
