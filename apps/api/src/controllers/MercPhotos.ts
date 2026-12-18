@@ -1,10 +1,13 @@
-import { NextFunction, Request, response, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { ApiResponse, IMercadoriaPhotos } from "@tauri-inventory/types";
 import sharp from "sharp";
 import path from "path";
 import fs from "fs/promises";
-import { CreationAttributes } from "sequelize";
+import { CreationAttributes, Transaction } from "sequelize";
+import sequelize from "../config/db";
 import KeyPhotosModel from "../models/KeyPhotos";
+import MercadoriaModel from "../models/Mercadoria";
+import { MercadoriaKey } from "../models/MercadoriaKeys";
 import { KeyPhoto, MercadoriaPhoto } from "../models/models";
 
 // TODO
@@ -17,11 +20,30 @@ export async function getUploadFolder() {
   return mainPath;
 }
 
+/** Remove os arquivos gravados quando a operação falha. */
+async function removeFiles(filePaths: string[]) {
+  await Promise.all(
+    filePaths.map((filePath) =>
+      fs.rm(filePath, { force: true }).catch((e) => {
+        console.error(`Falha ao remover arquivo ${filePath}:`, e);
+      }),
+    ),
+  );
+}
+
+/** Evita que uma falha no rollback esconda o erro original da requisição. */
+async function rollbackQuietly(t: Transaction) {
+  try {
+    await t.rollback();
+  } catch (e) {
+    console.error("Falha ao fazer rollback do upload:", e);
+  }
+}
+
 /**
- *
- * @param files Array of files to be created
- *  @param options Object containing the filepath to the folder where the photo will be saved, unique identifier for the owner of the photo
- *  and the callback to be executed after each photo creation
+ * Grava as imagens e, para cada uma, executa o callback que cria o registro
+ * no banco. `writtenFiles` recebe os caminhos à medida que são criados, para
+ * que o chamador possa removê-los se qualquer etapa falhar depois disso.
  */
 async function createPhotos(
   files: Express.Multer.File[],
@@ -29,13 +51,18 @@ async function createPhotos(
     filePath: string;
     identifier: string | number;
     callback: (filename: string) => Promise<void>;
+    writtenFiles: string[];
   },
 ) {
   await fs.mkdir(path.join(options.filePath, "thumb"), {
     recursive: true,
   });
+
   for (const file of files) {
     const filename = `${options.identifier}-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    const fullPath = path.join(options.filePath, `${filename}.webp`);
+    const thumbPath = path.join(options.filePath, "thumb", `${filename}.webp`);
+
     // Fullsize optmized
     await sharp(file.buffer)
       .resize({
@@ -45,13 +72,15 @@ async function createPhotos(
         withoutEnlargement: true,
       })
       .toFormat("webp", { quality: 80 })
-      .toFile(`${options.filePath}/${filename}.webp`);
+      .toFile(fullPath);
+    options.writtenFiles.push(fullPath);
 
     // Thumb
     await sharp(file.buffer)
       .resize({ width: 150, height: 150, fit: "cover" })
       .toFormat("webp", { quality: 75 })
-      .toFile(`${options.filePath}/thumb/${filename}.webp`);
+      .toFile(thumbPath);
+    options.writtenFiles.push(thumbPath);
 
     await options.callback(filename);
   }
@@ -62,39 +91,54 @@ export async function persistMercPhoto(
   res: Response,
   next: NextFunction,
 ) {
+  const writtenFiles: string[] = [];
+  const t = await sequelize.transaction();
+
   try {
-    console.log("Changing id================");
-
-    const mainPhotoPath = await getUploadFolder();
-
     const mercadoriaId = Number(req.params.id);
 
-    if (!mercadoriaId || isNaN(mercadoriaId)) {
-      throw new Error("Id da mercadoria inválido");
+    if (!Number.isInteger(mercadoriaId) || mercadoriaId <= 0) {
+      await rollbackQuietly(t);
+      return res.status(400).json({ response: "Id da mercadoria inválido" });
     }
 
-    const filePath = `${mainPhotoPath}/${mercadoriaId}`;
+    // Não grava arquivos no disco para uma mercadoria inexistente.
+    const mercadoria = await MercadoriaModel.findByPk(mercadoriaId, {
+      transaction: t,
+    });
+
+    if (!mercadoria) {
+      await rollbackQuietly(t);
+      return res.status(404).json({ response: "Mercadoria não encontrada." });
+    }
 
     if (!req.files || req.files.length === 0) {
+      await rollbackQuietly(t);
       return res.status(400).json({ response: "Nenhuma imagem enviada." });
     }
 
     const files = req.files as Express.Multer.File[];
+    const mainPhotoPath = await getUploadFolder();
+    const filePath = path.join(mainPhotoPath, String(mercadoriaId));
 
     await createPhotos(files, {
       filePath: filePath,
       identifier: mercadoriaId,
+      writtenFiles,
       callback: async (filename: string) => {
         const payload: Partial<IMercadoriaPhotos> = {
           url: `${filename}.webp`,
           mercadoriaId: mercadoriaId,
         };
-        await MercadoriaPhoto.create(payload);
+        await MercadoriaPhoto.create(payload, { transaction: t });
       },
     });
 
+    await t.commit();
     res.status(200).json({ response: "Foto salva com sucesso" });
   } catch (e) {
+    await rollbackQuietly(t);
+    await removeFiles(writtenFiles);
     console.error(e);
     res.status(500).json({ response: "Erro interno do servidor" });
   }
@@ -106,38 +150,56 @@ export async function persistKeyPhoto(
   res: Response,
   next: NextFunction,
 ) {
+  const writtenFiles: string[] = [];
+  const t = await sequelize.transaction();
+
   try {
-    console.log("Changing key================");
-
-    const mainPhotoPath = await getUploadFolder();
-
     const mercadoriaKey = Number(req.params.key);
 
-    if (!mercadoriaKey || isNaN(mercadoriaKey)) {
-      throw new Error("Key da mercadoria inválido");
+    if (!Number.isInteger(mercadoriaKey) || mercadoriaKey <= 0) {
+      await rollbackQuietly(t);
+      return res.status(400).json({ response: "Key da mercadoria inválido" });
     }
 
-    const filePath = `${mainPhotoPath}/key/${mercadoriaKey}`;
+    // Não grava arquivos no disco para uma key inexistente.
+    const keyRow = await MercadoriaKey.findByPk(mercadoriaKey, {
+      transaction: t,
+    });
+
+    if (!keyRow) {
+      await rollbackQuietly(t);
+      return res
+        .status(404)
+        .json({ response: "Key de mercadoria não encontrada." });
+    }
 
     if (!req.files || req.files.length === 0) {
+      await rollbackQuietly(t);
       return res.status(400).json({ response: "Nenhuma imagem enviada." });
     }
 
     const files = req.files as Express.Multer.File[];
+    const mainPhotoPath = await getUploadFolder();
+    const filePath = path.join(mainPhotoPath, "key", String(mercadoriaKey));
 
     await createPhotos(files, {
       filePath: filePath,
       identifier: mercadoriaKey,
+      writtenFiles,
       callback: async (filename: string) => {
         const payload: CreationAttributes<KeyPhotosModel> = {
           url: `${filename}.webp`,
           key: mercadoriaKey,
         };
-        await KeyPhotosModel.create(payload);
+        await KeyPhotosModel.create(payload, { transaction: t });
       },
     });
+
+    await t.commit();
     res.status(200).json({ response: "Foto salva com sucesso" });
   } catch (e) {
+    await rollbackQuietly(t);
+    await removeFiles(writtenFiles);
     console.error(e);
     return res.status(500).json({ response: "Erro interno ao salvar fotos" });
   }

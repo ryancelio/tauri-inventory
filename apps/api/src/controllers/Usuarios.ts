@@ -32,14 +32,22 @@ export const criarUsuario = async (
       return res.status(200).json({ response: "Usuario nao autenticado" });
     }
 
-    if (
-      usuarioLogado.funcao === "gerente" &&
-      usuarioLogado.local.id !== usuario.lojaId
-    ) {
-      return res.status(403).json({
-        response:
-          "Acesso negado. Sem permissão para alterar usuarios de outras lojas",
-      });
+    const isGerente = usuarioLogado.funcao === "gerente";
+
+    if (isGerente) {
+      // Tokens emitidos antes de `local` existir não permitem conferir a loja.
+      if (typeof usuarioLogado.local?.id !== "number") {
+        return res.status(403).json({
+          response: "Sessão inválida, faça login novamente para obter seu local.",
+        });
+      }
+
+      if (usuarioLogado.local.id !== usuario.lojaId) {
+        return res.status(403).json({
+          response:
+            "Acesso negado. Sem permissão para alterar usuarios de outras lojas",
+        });
+      }
     }
 
     const parseResult = createUsuarioSchema.safeParse(usuario);
@@ -47,6 +55,14 @@ export const criarUsuario = async (
     if (!parseResult.success) {
       return res.status(400).json({
         response: parseResult.error.issues[0].message,
+      });
+    }
+
+    // Hierarquia: gerente nunca pode criar um admin, mesmo na própria loja.
+    if (isGerente && parseResult.data.funcao === "admin") {
+      return res.status(403).json({
+        response:
+          "Acesso negado. Somente administradores podem criar usuarios admin.",
       });
     }
 
@@ -153,7 +169,6 @@ export const listarUsuarios = async (
       },
     });
 
-    console.log(usuarios[0]);
     res.status(200).json(usuarios as any);
   } catch (e) {
     console.error("Failed to list usuarios: ", e);
@@ -191,43 +206,87 @@ export const alterarUsuario = async (
       paranoid: false,
     });
 
-    if (
-      usuarioLogado.funcao === "gerente" &&
-      usuarioLogado.local.id !== usuarioData.lojaId &&
-      usuarioLogado.local.id !== oldUser?.lojaId
-    ) {
-      return res.status(403).json({
-        response:
-          "Acesso negado. Sem permissão para alterar usuarios de outras lojas",
-      });
-    }
-
-
     if (!oldUser) {
       return res
         .status(404)
         .json({ response: `Usuario com id: ${id} nao encontrado` });
     }
+
+    const isGerente = usuarioLogado.funcao === "gerente";
+
+    if (isGerente) {
+      // Tokens antigos podem vir sem `local`; sem ele não há como conferir a loja.
+      if (typeof usuarioLogado.local?.id !== "number") {
+        return res.status(403).json({
+          response: "Sessão inválida, faça login novamente para obter seu local.",
+        });
+      }
+
+      // Hierarquia: gerente não mexe com contas de administrador...
+      if (oldUser.funcao === "admin") {
+        return res.status(403).json({
+          response:
+            "Acesso negado. Gerentes não podem alterar usuarios administradores.",
+        });
+      }
+
+      // ...nem pode promover alguém a administrador.
+      if (usuarioData.funcao === "admin") {
+        return res.status(403).json({
+          response:
+            "Acesso negado. Somente administradores podem definir a função admin.",
+        });
+      }
+
+      // O gerente só pode mexer com usuários do próprio local...
+      if (usuarioLogado.local.id !== oldUser.lojaId) {
+        return res.status(403).json({
+          response:
+            "Acesso negado. Sem permissão para alterar usuarios de outras lojas",
+        });
+      }
+
+      // ...e nunca pode transferir um usuário de local: isso é exclusivo de admin.
+      if (
+        usuarioData.lojaId !== undefined &&
+        usuarioData.lojaId !== oldUser.lojaId
+      ) {
+        return res.status(403).json({
+          response:
+            "Acesso negado. Somente administradores podem alterar o local do usuario.",
+        });
+      }
+    }
+
     let senhaHash: string | undefined = oldUser.senhaHash;
     if (usuarioData.senha) {
       senhaHash = await bcrypt.hash(usuarioData.senha, 10);
     }
 
-    console.log(usuarioData);
-
     const novoUsuario = {
       id: id,
       nome: usuarioData.nome,
       funcao: usuarioData.funcao,
-      lojaId: usuarioData.lojaId,
+      lojaId: isGerente
+        ? oldUser.lojaId
+        : (usuarioData.lojaId ?? oldUser.lojaId),
       usuario: usuarioData.usuario,
       senhaHash: senhaHash,
       ativo: usuarioData.ativo
     };
 
-    // console.log(novoUsuario);
-
-    const alteracoes = getAuditChanges(oldUser, novoUsuario);
+    // O hash da senha nunca vai para o log de auditoria (que pode ser lido
+    // por logs/backups): compara apenas os campos não sensíveis e registra
+    // somente o fato de que a senha foi trocada.
+    const { senhaHash: _senhaHash, ...dadosAlterados } = novoUsuario;
+    const anteriorParaAuditoria = {
+      ...oldUser.get({ plain: true }),
+      senhaAlterada: false,
+    };
+    const alteracoes = getAuditChanges(anteriorParaAuditoria, {
+      ...dadosAlterados,
+      ...(usuarioData.senha ? { senhaAlterada: true } : {}),
+    });
 
 
 
@@ -268,7 +327,7 @@ export const desativarUsuario = async (
 ) => {
   const t = await sequelize.transaction();
   try {
-    const { id } = req.params;
+    const id = parseInt(req.params.id, 10);
 
     const usuarioLogado = req.user;
 
@@ -281,7 +340,12 @@ export const desativarUsuario = async (
     if (usuarioLogado.funcao === "vendedor") {
       return res.status(403).json({ response: "Permissão insuficiente." });
     }
-    const userData = await Usuario.findByPk(id, { transaction: t });
+
+    if (isNaN(id)) {
+      return res.status(400).json({ response: "ID de usuario inválido." });
+    }
+
+    const userData = await UsuarioModel.findByPk(id, { transaction: t });
 
     if (!userData) {
       return res
@@ -289,13 +353,49 @@ export const desativarUsuario = async (
         .json({ response: "Usuario para desativar nao encontrado." });
     }
 
-    if (
-      usuarioLogado.funcao === "gerente" &&
-      usuarioLogado.local !== userData.local
-    ) {
+    if (usuarioLogado.id === userData.id) {
       return res
         .status(403)
-        .json({ response: "Não é possivel desativar usuario de outra loja." });
+        .json({ response: "Não é possivel desativar a própria conta." });
+    }
+
+    if (usuarioLogado.funcao === "gerente") {
+      // Tokens antigos podem vir sem `local`; sem ele não há como conferir a loja.
+      if (typeof usuarioLogado.local?.id !== "number") {
+        return res.status(403).json({
+          response: "Sessão inválida, faça login novamente para obter seu local.",
+        });
+      }
+
+      // Hierarquia: gerente não desativa administradores...
+      if (userData.funcao === "admin") {
+        return res.status(403).json({
+          response:
+            "Acesso negado. Gerentes não podem desativar usuarios administradores.",
+        });
+      }
+
+      // ...nem usuários de outras lojas. `local` não é carregado pelo findByPk,
+      // então a comparação é feita pela FK `lojaId`.
+      if (usuarioLogado.local.id !== userData.lojaId) {
+        return res
+          .status(403)
+          .json({ response: "Não é possivel desativar usuario de outra loja." });
+      }
+    }
+
+    // Nunca deixa o sistema sem nenhum administrador ativo.
+    if (userData.funcao === "admin") {
+      const totalAdmins = await UsuarioModel.count({
+        where: { funcao: "admin", ativo: true },
+        transaction: t,
+      });
+
+      if (totalAdmins <= 1) {
+        return res.status(403).json({
+          response: "Não é possivel desativar o último administrador.",
+        });
+      }
     }
 
     await AuditLog.create(

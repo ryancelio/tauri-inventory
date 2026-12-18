@@ -119,6 +119,7 @@ export const FIELD_LABELS: Record<string, string> = {
   mercadoriaId: "Mercadoria",
   mercadoriaKey: "Key da mercadoria",
   key: "Key",
+  senhaAlterada: "Senha alterada",
   createdAt: "Criado em",
   updatedAt: "Alterado em",
 };
