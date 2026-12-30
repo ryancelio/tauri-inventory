@@ -14,6 +14,7 @@ import { DataTypes } from "sequelize";
 @Table({
   tableName: "Atributos",
   paranoid: true,
+  indexes: [{ name: "Atributos_nome_unique", unique: true, fields: ["nome"] }],
 })
 export default class AtributoModel extends Model {
   @AllowNull(false)
@@ -31,6 +32,7 @@ export default class AtributoModel extends Model {
       async isUnique(this: AtributoModel, value: string) {
         const atributo = await AtributoModel.findOne({
           where: { nome: value },
+          paranoid: false,
         });
         if (atributo && atributo.id !== this.id) {
           throw new Error("O nome do atributo já está em uso.");

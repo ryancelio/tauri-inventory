@@ -3,6 +3,7 @@ import {
   alterarCategoria,
   criarCategoria,
   deletarCategoria,
+  restoreCategoria,
 } from "../../../api/apiHelper";
 
 export async function alterarCategoriaAction(formData: FormData) {
@@ -33,4 +34,10 @@ export async function deleteCategoriaAction(formData: FormData) {
   const id = formData.get("id") as string;
 
   return await deletarCategoria(id);
+}
+
+export async function restoreCategoriaAction(formData: FormData) {
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id)) throw { message: { response: "ID inválido" } };
+  return await restoreCategoria(id);
 }

@@ -4,6 +4,7 @@ import {
   deletarFabricante,
   editarFabricante,
   fabricanteCascadeDelete,
+  restoreFabricante,
 } from "../../../api/apiHelper";
 import { ApiResponse } from "@tauri-inventory/types";
 
@@ -39,4 +40,10 @@ export async function deleteReasignFabricante(formData: FormData) {
     oldFabId,
     newFabId,
   });
+}
+
+export async function restoreFabricanteAction(formData: FormData) {
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id)) throw { message: { response: "ID inválido" } };
+  return await restoreFabricante(id);
 }

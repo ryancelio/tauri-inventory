@@ -33,3 +33,7 @@ export async function editarUsuario(
 export async function deactivateUsuario(id: number) {
   return await invoke<ApiResponse>("desativar_usuario", { usuarioId: id });
 }
+
+export async function restoreUsuario(id: number) {
+  return await invoke<ApiResponse>("restore_usuario", { usuarioId: id });
+}

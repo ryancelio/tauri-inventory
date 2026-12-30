@@ -3,6 +3,7 @@ import {
   alterarAtributo,
   createAtributo,
   deleteAtributo,
+  restoreAtributo,
 } from "../../../api/apiHelper";
 
 export async function createAtributoAction(formData: FormData) {
@@ -23,4 +24,10 @@ export async function alterarAtributoAction(formData: FormData) {
   const tipo = formData.get("tipo") as string as AtributoTypesType;
 
   return await alterarAtributo({ id, nome, tipo });
+}
+
+export async function restoreAtributoAction(formData: FormData) {
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id)) throw { message: { response: "ID inválido" } };
+  return await restoreAtributo(id);
 }

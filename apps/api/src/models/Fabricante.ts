@@ -13,6 +13,7 @@ import MercadoriaModel from "./Mercadoria";
 @Table({
   tableName: "Fabricantes",
   paranoid: true,
+  indexes: [{ name: "Fabricantes_nome_unique", unique: true, fields: ["nome"] }],
 })
 export default class FabricanteModel extends Model<
   InferAttributes<FabricanteModel>,
@@ -33,6 +34,7 @@ export default class FabricanteModel extends Model<
       async isUnique(this: FabricanteModel, value: string) {
         const fabricante = await FabricanteModel.findOne({
           where: { nome: value },
+          paranoid: false,
         });
         if (fabricante && fabricante.id !== this.id) {
           throw new Error("O nome do fabricante já está em uso.");

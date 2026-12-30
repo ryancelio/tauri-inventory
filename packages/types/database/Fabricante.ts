@@ -3,6 +3,7 @@ export interface IFabricante {
   nome: string;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface FabricanteDB {

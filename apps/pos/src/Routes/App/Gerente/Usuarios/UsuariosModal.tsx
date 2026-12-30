@@ -8,16 +8,20 @@ import {
   Tag,
   User,
 } from "lucide-react";
-import { useLoaderData, useFetcher } from "react-router";
+import { useLoaderData, useFetcher, useRevalidator } from "react-router";
 import { UsuarioListing } from "../../../../../../../packages/types/database/Usuario";
 import { useToast } from "../../../../context/Toast/ToastContext";
 import UISelect from "../../Components/BASE-UI/Select";
 import FullscreenModalWrapper from "../../SharedComponents/FullscreenModal";
 import { loader } from "./UsuariosPage";
 import { confirm } from "@tauri-apps/plugin-dialog";
-import { ActionResponse } from "../../../Routers/routes";
+import {
+  ActionResponse,
+  deletedConflictFromAction,
+} from "../../../Routers/routes";
 import { AnimatePresence, motion } from "motion/react";
-import { ILoja } from "@tauri-inventory/types";
+import { ILoja, UniqueConflictInfo } from "@tauri-inventory/types";
+import { DeletedConflictRestoreModal } from "../../SharedComponents/RestoreButton";
 
 type UserFormState = {
   nome: string;
@@ -65,7 +69,9 @@ export default function AddUsuarioModal({
   const isSubmitting = fetcher.state === "submitting";
 
   const toaster = useToast();
+  const revalidator = useRevalidator();
   const errors = fetcher.data?.errors;
+  const [conflito, setConflito] = useState<UniqueConflictInfo | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -154,6 +160,12 @@ export default function AddUsuarioModal({
   useEffect(() => {
     if (!fetcher.data) return;
 
+    const deletedConflict = deletedConflictFromAction(fetcher.data);
+    if (deletedConflict) {
+      setConflito(deletedConflict);
+      return;
+    }
+
     toaster.toast({
       title: isNew ? "Criar Usuário" : "Editar Usuário",
       message: fetcher.data.response,
@@ -197,7 +209,22 @@ export default function AddUsuarioModal({
   );
 
   return (
-    <FullscreenModalWrapper handleClose={handleClose}>
+    <>
+      {conflito && (
+        <DeletedConflictRestoreModal
+          conflito={conflito}
+          action="/gerente/usuarios"
+          entityLabel="usuário"
+          onClose={() => setConflito(null)}
+          onRestored={() => {
+            setConflito(null);
+            setIsDirty(false);
+            onClose();
+            revalidator.revalidate();
+          }}
+        />
+      )}
+      <FullscreenModalWrapper handleClose={handleClose}>
       <div className="px-5 pt-5 pb-3">
         {!isNew && (
           <button
@@ -440,7 +467,8 @@ export default function AddUsuarioModal({
           </div>
         </fetcher.Form>
       </div>
-    </FullscreenModalWrapper>
+      </FullscreenModalWrapper>
+    </>
   );
 }
 

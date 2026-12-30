@@ -1,10 +1,12 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import FullscreenModalWrapper from "../SharedComponents/FullscreenModal";
-import { useFetcher } from "react-router";
+import { useFetcher, useRevalidator } from "react-router";
 import { Loader2, Pencil, Plus, Save } from "lucide-react";
-import { IAtributo } from "@tauri-inventory/types";
+import { IAtributo, UniqueConflictInfo } from "@tauri-inventory/types";
 import { useToast } from "../../../context/Toast/ToastContext";
 import UISelect from "../Components/BASE-UI/Select";
+import { deletedConflictFromAction } from "../../Routers/routes";
+import { DeletedConflictRestoreModal } from "../SharedComponents/RestoreButton";
 
 const TIPO_OPTIONS: {
   value: IAtributo["tipo"];
@@ -28,12 +30,19 @@ export default function AddAtributoModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const fetcher = useFetcher();
+  const revalidator = useRevalidator();
   const toaster = useToast();
+  const [conflito, setConflito] = useState<UniqueConflictInfo | null>(null);
 
   const isSaving = fetcher.state !== "idle";
 
   useEffect(() => {
     if (!fetcher.data) return;
+    const deletedConflict = deletedConflictFromAction(fetcher.data);
+    if (deletedConflict) {
+      setConflito(deletedConflict);
+      return;
+    }
     toaster.toast({
       title: `${isEdit ? "Editar" : "Criar"} atributo`,
       message: fetcher.data.response,
@@ -45,7 +54,21 @@ export default function AddAtributoModal({
   }, [fetcher.data]);
 
   return (
-    <FullscreenModalWrapper handleClose={onClose} closeButton>
+    <>
+      {conflito && (
+        <DeletedConflictRestoreModal
+          conflito={conflito}
+          action="/gerente/atributos"
+          entityLabel="atributo"
+          onClose={() => setConflito(null)}
+          onRestored={() => {
+            setConflito(null);
+            onClose();
+            revalidator.revalidate();
+          }}
+        />
+      )}
+      <FullscreenModalWrapper handleClose={onClose} closeButton>
       <div className="flex w-full flex-col p-6">
         <div className="mb-6 flex items-start gap-3">
           <div
@@ -169,6 +192,7 @@ export default function AddAtributoModal({
           </div>
         </fetcher.Form>
       </div>
-    </FullscreenModalWrapper>
+      </FullscreenModalWrapper>
+    </>
   );
 }

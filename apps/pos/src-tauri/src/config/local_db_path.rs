@@ -27,6 +27,8 @@ pub async fn get_local_db_path(app: &AppHandle) -> Result<PathBuf, RustApiError>
                 code: 400,
                 message: ApiResponse {
                     response: String::from("Erro ao acessar arquivo de logs"),
+                    code: None,
+                    conflito: None,
                 },
             })
         }
@@ -46,6 +48,8 @@ pub async fn get_last_backup_date(
                 message: ApiResponse {
                     response: "Erro interno ao receber caminho do banco de dados local."
                         .to_string(),
+                    code: None,
+                    conflito: None,
                 },
             });
         }
@@ -67,6 +71,8 @@ pub async fn get_last_backup_date(
                 message: ApiResponse {
                     response: "Data de backup não encontrada mesmo após tentar atualizar."
                         .to_string(),
+                    code: None,
+                    conflito: None,
                 },
             }),
         }
@@ -77,6 +83,8 @@ pub async fn get_last_backup_date(
             code: 400,
             message: ApiResponse {
                 response: "Backup necessario para entrar em modo offline".to_string(),
+                code: None,
+                conflito: None,
             },
         });
     }
@@ -92,6 +100,8 @@ pub async fn set_backup_date(app: &AppHandle) -> Result<ApiResponse, RustApiErro
                 message: ApiResponse {
                     response: "Erro interno ao receber caminho do banco de dados local."
                         .to_string(),
+                    code: None,
+                    conflito: None,
                 },
             });
         }
@@ -103,5 +113,7 @@ pub async fn set_backup_date(app: &AppHandle) -> Result<ApiResponse, RustApiErro
 
     Ok(ApiResponse {
         response: format!("Data atualizada com sucesso!"),
+        code: None,
+        conflito: None,
     })
 }

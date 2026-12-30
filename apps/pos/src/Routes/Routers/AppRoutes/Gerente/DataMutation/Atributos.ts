@@ -1,5 +1,10 @@
 import { RouteObject } from "react-router";
-import { createAtributoAction, deleteAtributoAction, alterarAtributoAction } from "../../../Actions/AtributosActions";
+import {
+  createAtributoAction,
+  deleteAtributoAction,
+  alterarAtributoAction,
+  restoreAtributoAction,
+} from "../../../Actions/AtributosActions";
 
 const AtributosMutationRoute: RouteObject[] = [
   {
@@ -19,17 +24,22 @@ const AtributosMutationRoute: RouteObject[] = [
           case "PUT":
             response = await alterarAtributoAction(formData);
             break;
+          case "PATCH":
+            response = await restoreAtributoAction(formData);
+            break;
         }
         return { ok: true, response: response?.response };
       } catch (e: any) {
         console.error(e);
         return {
           ok: false,
-          response: e.message.response,
+          response: e?.message?.response ?? "Erro desconhecido",
+          code: e?.message?.code,
+          conflito: e?.message?.conflito,
         };
       }
     },
   },
-]
+];
 
 export default AtributosMutationRoute;

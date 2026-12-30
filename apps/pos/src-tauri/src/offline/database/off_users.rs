@@ -76,7 +76,7 @@ async fn offline_login_with_pool(
                     code: 400,
                     message: crate::ApiResponse {
                         response: "Usuario/Senha Inválidos".to_string(),
-                    },
+                     code: None, conflito: None, },
                 })
             }
         },
@@ -86,7 +86,7 @@ async fn offline_login_with_pool(
                 code: 500,
                 message: crate::ApiResponse {
                     response: "Erro interno ao conectar ao banco de dados local.".to_string(),
-                },
+                 code: None, conflito: None, },
             });
         }
     };
@@ -99,6 +99,8 @@ async fn offline_login_with_pool(
                 code: 500,
                 message: crate::ApiResponse {
                     response: "Erro interno ao conectar ao banco de dados local.".to_string(),
+                    code: None,
+                    conflito: None,
                 },
             });
         }
@@ -121,7 +123,7 @@ async fn offline_login_with_pool(
                     code: 400,
                     message: crate::ApiResponse {
                         response: "Usuario/Senha inválidos.".to_string(),
-                    },
+                     code: None, conflito: None, },
                 })
             }
             Err(e) => {
@@ -130,7 +132,7 @@ async fn offline_login_with_pool(
                     code: 500,
                     message: crate::ApiResponse {
                         response: "Erro interno ao conectar ao banco de dados local.".to_string(),
-                    },
+                     code: None, conflito: None, },
                 });
             }
         };
@@ -140,6 +142,8 @@ async fn offline_login_with_pool(
             code: 400,
             message: crate::ApiResponse {
                 response: "Usuario/Senha inválidos.".to_string(),
+                code: None,
+                conflito: None,
             },
         })
     }

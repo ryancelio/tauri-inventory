@@ -15,4 +15,5 @@ pub mod filters;
 pub mod grupo;
 pub mod loja;
 pub mod mercadoria;
+pub mod restore;
 pub mod usuarios;

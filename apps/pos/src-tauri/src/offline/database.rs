@@ -24,6 +24,8 @@ pub fn offline_db_err(err: impl std::fmt::Display) -> RustApiError {
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao executar a consulta no modo offline: {err}"),
+            code: None,
+            conflito: None,
         },
     }
 }
@@ -39,6 +41,8 @@ pub(crate) fn get_raw_db_pool(
             code: 500,
             message: crate::ApiResponse {
                 response: "Banco de dados local indisponível no momento.".to_string(),
+                code: None,
+                conflito: None,
             },
         }),
     }
@@ -58,6 +62,8 @@ pub fn get_db_pool(
             code: 401,
             message: crate::ApiResponse {
                 response: "Sessão expirada, faça login novamente.".to_string(),
+                code: None,
+                conflito: None,
             },
         });
     }
@@ -83,6 +89,8 @@ pub async fn create_db_connection(app: &AppHandle) -> Result<Pool<Sqlite>, RustA
             message: ApiResponse {
                 response: "Banco de dados nao disponivel. Não é possivel entrar em modo offline"
                     .to_string(),
+                code: None,
+                conflito: None,
             },
         })?;
 
@@ -114,13 +122,12 @@ async fn ensure_legacy_table_views(pool: &Pool<Sqlite>) -> Result<(), RustApiErr
             continue;
         }
 
-        let legacy_exists: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-        )
-        .bind(legacy)
-        .fetch_optional(pool)
-        .await
-        .map_err(offline_db_err)?;
+        let legacy_exists: Option<i32> =
+            sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+                .bind(legacy)
+                .fetch_optional(pool)
+                .await
+                .map_err(offline_db_err)?;
         if legacy_exists.is_none() {
             continue;
         }
@@ -144,6 +151,8 @@ pub fn get_db_pass() -> Result<String, RustApiError> {
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao obter senha no banco de dados: {e}"),
+            code: None,
+            conflito: None,
         },
     })?;
 
@@ -151,6 +160,8 @@ pub fn get_db_pass() -> Result<String, RustApiError> {
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao obter senha no banco de dados: {e}"),
+            code: None,
+            conflito: None,
         },
     })
 }
@@ -161,6 +172,8 @@ pub async fn set_db_pass(pass: String) -> Result<ApiResponse, RustApiError> {
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao salvar senha no banco de dados: {e}"),
+            code: None,
+            conflito: None,
         },
     })?;
 
@@ -168,10 +181,14 @@ pub async fn set_db_pass(pass: String) -> Result<ApiResponse, RustApiError> {
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao salvar senha no banco de dados: {e}"),
+            code: None,
+            conflito: None,
         },
     })?;
 
     Ok(ApiResponse {
         response: String::from("Senha salva com sucesso!"),
+        code: None,
+        conflito: None,
     })
 }

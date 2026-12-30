@@ -13,6 +13,7 @@ export interface ICategoria {
   grupo: CategoriaGrupo;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export const categoriaCreateSchema = z.object({

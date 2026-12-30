@@ -289,6 +289,8 @@ pub(crate) fn parse_association_column<T: for<'de> Deserialize<'de>>(
             code: 500,
             message: ApiResponse {
                 response: format!("Erro interno ao desserializar a coluna {column}: {e}"),
+                code: None,
+                conflito: None,
             },
         })
 }

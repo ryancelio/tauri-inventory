@@ -10,6 +10,8 @@ pub struct Categoria {
     pub grupo: GrupoDB,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 /*
@@ -38,6 +40,8 @@ pub struct SQLiteCategoria {
     pub grupo_id: i32,
     pub created_at: String,
     pub updated_at: String,
+    #[sqlx(rename = "deletedAt")]
+    pub deleted_at: Option<String>,
 }
 
 impl SQLiteCategoria {
@@ -48,6 +52,7 @@ impl SQLiteCategoria {
             grupo,
             created_at: self.created_at,
             updated_at: self.updated_at,
+            deleted_at: self.deleted_at,
         }
     }
 }

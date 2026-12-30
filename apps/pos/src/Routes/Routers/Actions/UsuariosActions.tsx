@@ -3,6 +3,7 @@ import {
   criarUsuario,
   deactivateUsuario,
   editarUsuario,
+  restoreUsuario,
 } from "../../../api/apiHelper";
 import { ActionErrorData } from "../routes";
 import { UsuarioModalErrors } from "../../App/Gerente/Usuarios/UsuariosModal";
@@ -103,4 +104,10 @@ export async function deactivateUsuarioAction(formData: FormData) {
   }
 
   return await deactivateUsuario(userId);
+}
+
+export async function restoreUsuarioAction(formData: FormData) {
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id)) throw { message: { response: "ID inválido" } };
+  return await restoreUsuario(id);
 }

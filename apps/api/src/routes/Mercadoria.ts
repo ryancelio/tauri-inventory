@@ -11,6 +11,7 @@ import {
   obterMercadoria,
   obterMercadoriaKey,
   relatorioMercadorias,
+  restaurarMercadoria,
   // updateAllSimilarMercs,
   updateSimilarMercsByIdList,
 } from "../controllers/Mercadoria";
@@ -37,6 +38,11 @@ router.delete(
 
   requiredRole(["gerente", "admin"]),
   deletarMercadoria,
+);
+router.post(
+  "/:id/restore",
+  requiredRole(["gerente", "admin"]),
+  restaurarMercadoria,
 );
 router.get(
   "/similar/:key",

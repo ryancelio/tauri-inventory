@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ApiResponse, CategoriaUpdate, ICategoria } from "@tauri-inventory/types";
 
-export async function getCategorias() {
-  return await invoke<ICategoria[]>("get_categorias");
+export async function getCategorias(getDeleted?: boolean) {
+  return await invoke<ICategoria[]>("get_categorias", { getDeleted });
 }
 export async function alterarCategoria(categoria: CategoriaUpdate) {
   return await invoke<ApiResponse>("update_categoria", {
@@ -28,4 +28,8 @@ export async function reassignCategoria(oldCatId: number, newCatId: number) {
     oldCatId,
     newCatId,
   });
+}
+
+export async function restoreCategoria(id: number) {
+  return await invoke<ApiResponse>("restore_categoria", { id });
 }

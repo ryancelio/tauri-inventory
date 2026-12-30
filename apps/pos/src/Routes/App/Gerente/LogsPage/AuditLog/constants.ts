@@ -8,6 +8,7 @@ import {
   PencilLine,
   Trash2,
   LogIn,
+  RotateCcw,
   AlertTriangle,
   AlertOctagon,
   Package,
@@ -47,6 +48,11 @@ export const ACAO_CONFIG: Record<
     label: "Login",
     icon: LogIn,
     className: "bg-violet-50 text-violet-700 ring-violet-600/20",
+  },
+  [AuditLogAction.RESTORE]: {
+    label: "Restauração",
+    icon: RotateCcw,
+    className: "bg-amber-50 text-amber-700 ring-amber-600/20",
   },
 };
 
@@ -96,6 +102,7 @@ export const ACAO_ITEMS: Item[] = [
   { value: AuditLogAction.UPDATE, label: "Atualização" },
   { value: AuditLogAction.DELETE, label: "Exclusão" },
   { value: AuditLogAction.LOGIN, label: "Login" },
+  { value: AuditLogAction.RESTORE, label: "Restauração" },
 ];
 export const LEVEL_ITEMS: Item[] = [
   { value: AuditLogLevel.AVISO, label: "Aviso" },

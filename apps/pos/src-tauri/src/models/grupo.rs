@@ -9,6 +9,8 @@ pub struct CategoriaResumo {
     pub nome: String,
     pub updated_at: String,
     pub created_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 impl From<SQLiteCategoria> for CategoriaResumo {
     fn from(value: SQLiteCategoria) -> Self {
@@ -17,6 +19,7 @@ impl From<SQLiteCategoria> for CategoriaResumo {
             nome: value.nome,
             created_at: value.created_at,
             updated_at: value.updated_at,
+            deleted_at: value.deleted_at,
         }
     }
 }
@@ -29,6 +32,8 @@ pub struct Grupo {
     pub categorias: Vec<CategoriaResumo>,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -38,6 +43,8 @@ pub struct GrupoDB {
     pub nome: String,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -56,7 +63,8 @@ pub struct SQLiteGrupo {
     pub nome: String,
     pub created_at: String,
     pub updated_at: String,
-    // deleted_at: String,
+    #[sqlx(rename = "deletedAt")]
+    pub deleted_at: Option<String>,
 }
 
 impl From<SQLiteGrupo> for GrupoDB {
@@ -66,6 +74,7 @@ impl From<SQLiteGrupo> for GrupoDB {
             nome: value.nome,
             created_at: value.created_at,
             updated_at: value.updated_at,
+            deleted_at: value.deleted_at,
         }
     }
 }
@@ -78,6 +87,7 @@ impl SQLiteGrupo {
             categorias,
             created_at: self.created_at,
             updated_at: self.updated_at,
+            deleted_at: self.deleted_at,
         }
     }
 }

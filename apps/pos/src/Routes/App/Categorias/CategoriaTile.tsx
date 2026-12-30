@@ -1,14 +1,14 @@
 import {
   GrupoCategorias,
+  UniqueConflictInfo,
   UsuarioLogado,
 } from "@tauri-inventory/types";
 import { Tags, Check, X, Pencil, Trash2, Loader2 } from "lucide-react";
-import { DragEventHandler, Ref, useEffect, useRef } from "react";
-import {
-  useFetcher,
-  useRevalidator,
-} from "react-router";
+import { DragEventHandler, Ref, useEffect, useRef, useState } from "react";
+import { useFetcher, useRevalidator } from "react-router";
 import { useToast } from "../../../context/Toast/ToastContext";
+import { deletedConflictFromAction } from "../../Routers/routes";
+import { DeletedConflictRestoreModal } from "../SharedComponents/RestoreButton";
 
 function CatTileGhost({
   cat,
@@ -69,9 +69,16 @@ export default function CategoriaTile({
   const fetcher = useFetcher();
   const toaster = useToast();
   const revalidator = useRevalidator();
+  const [conflito, setConflito] = useState<UniqueConflictInfo | null>(null);
 
   useEffect(() => {
     if (!fetcher.data) return;
+
+    const deletedConflict = deletedConflictFromAction(fetcher.data);
+    if (deletedConflict) {
+      setConflito(deletedConflict);
+      return;
+    }
 
     toaster.toast({
       title: isNew ? "Criar Categoria" : "Editar Categoria",
@@ -99,6 +106,19 @@ export default function CategoriaTile({
 
   return (
     <>
+      {conflito && (
+        <DeletedConflictRestoreModal
+          conflito={conflito}
+          action="/gerente/categorias"
+          entityLabel="categoria"
+          onClose={() => setConflito(null)}
+          onRestored={() => {
+            setConflito(null);
+            close?.();
+            revalidator.revalidate();
+          }}
+        />
+      )}
       {!isNew && <CatTileGhost cat={cat} ref={ghostRef} />}
       <div
         key={cat.id}
@@ -174,7 +194,9 @@ export default function CategoriaTile({
                   </div>
                 </fetcher.Form>
               ) : (
-                <span className="border-b-2 border-transparent">{cat.nome}</span>
+                <span className="border-b-2 border-transparent">
+                  {cat.nome}
+                </span>
               )}
             </h2>
           </div>

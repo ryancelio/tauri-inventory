@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+ UniqueConflictInfo,
  UsuarioLogado,
 } from "@tauri-inventory/types";
 
@@ -8,6 +9,7 @@ export interface RustApiError {
   message: {
     response: string;
     code?: string;
+    conflito?: UniqueConflictInfo;
   };
 }
 
@@ -48,3 +50,4 @@ export * from "./apiMercadoria"
 export * from "./apiPhotos"
 export * from "./apiUsuario"
 export * from "./apiLojas"
+export * from "./apiRestore"

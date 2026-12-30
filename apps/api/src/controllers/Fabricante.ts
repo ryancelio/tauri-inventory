@@ -17,24 +17,40 @@ import MercadoriaModel from "../models/Mercadoria";
 import sequelize from "../config/db";
 import FabricanteModel from "../models/Fabricante";
 import AuditLog, { getAuditChanges } from "../models/AuditLogs";
+import {
+  findUniqueConflict,
+  toUniqueConflictResponse,
+  uniqueConflictResponseFromError,
+} from "../helpers/uniqueConflicts";
 
 export const criarFabricante = async (
   req: Request<{}, {}, CreationAttributes<FabricanteModel>>,
   res: Response<IFabricante | ApiResponse>,
   next: NextFunction,
 ) => {
+  let fabricante = req.body;
   const t = await sequelize.transaction();
   try {
     let usuarioLogado = req.user;
     if (!usuarioLogado) {
+      await t.rollback();
       return res.status(400).json({ response: "Usuario nao autenticado" });
     }
 
-    let fabricante = req.body;
     // Forces capitalization
-    fabricante.nome = fabricante.nome[0]
-      .toUpperCase()
-      .concat(fabricante.nome.slice(1));
+    if (typeof fabricante.nome === "string" && fabricante.nome.length > 0) {
+      fabricante.nome = fabricante.nome[0]
+        .toUpperCase()
+        .concat(fabricante.nome.slice(1));
+    }
+
+    if (typeof fabricante.nome === "string") {
+      const conflict = await findUniqueConflict(Fabricante, "nome", fabricante.nome, undefined, t);
+      if (conflict) {
+        await t.rollback();
+        return res.status(409).json(toUniqueConflictResponse("nome", fabricante.nome, conflict));
+      }
+    }
 
     const newFab = await Fabricante.create(fabricante, { transaction: t });
 
@@ -57,6 +73,10 @@ export const criarFabricante = async (
   } catch (e: unknown) {
     await t.rollback();
     console.error("Failed to create fabricante: ", e);
+    if (typeof fabricante.nome === "string") {
+      const uniqueConflict = await uniqueConflictResponseFromError(e, Fabricante, "nome", fabricante.nome);
+      if (uniqueConflict) return res.status(409).json(uniqueConflict);
+    }
     let error = "Erro desconhecido ao criar fabricante";
     let status = 500;
 
@@ -155,30 +175,43 @@ export const alterarFabricante = async (
   res: Response,
   next: NextFunction,
 ) => {
+  const id = req.params.id;
+  const newFab = req.body;
   const t = await sequelize.transaction();
   try {
-    const id = req.params.id;
-    const newFab = req.body;
     let usuarioLogado = req.user;
     if (!usuarioLogado) {
+      await t.rollback();
       return res.status(400).json({ response: "Usuario nao autenticado" });
     }
 
     const oldFab = await Fabricante.findByPk(id.toString(), { transaction: t });
 
     if (!oldFab) {
+      await t.rollback();
       return res
         .status(404)
         .json({ response: "Fabricante to be updated not found" });
     }
 
+    if (typeof newFab.nome === "string" && newFab.nome.length > 0) {
+      newFab.nome = newFab.nome[0].toUpperCase().concat(newFab.nome.slice(1));
+      const conflict = await findUniqueConflict(Fabricante, "nome", newFab.nome, Number(id), t);
+      if (conflict) {
+        await t.rollback();
+        return res.status(409).json(toUniqueConflictResponse("nome", newFab.nome, conflict));
+      }
+    }
+
     const alteracoes = getAuditChanges(oldFab, newFab);
+
+    await oldFab.update(newFab, { transaction: t });
 
     await AuditLog.create(
       {
         acao: AuditLogAction.UPDATE,
         alvoTipo: AuditLogTargetType.FABRICANTE,
-        alvoId: newFab.id,
+        alvoId: oldFab.id,
         usuarioId: usuarioLogado.id,
         data: new Date(),
         ip: req.ip ?? null,
@@ -188,14 +221,19 @@ export const alterarFabricante = async (
       { transaction: t },
     );
 
-    await oldFab.update(newFab, { transaction: t });
-
     await t.commit();
     return res.status(200).json({ response: `Fabricante ${id} atualizado` });
   } catch (e) {
     await t.rollback();
     console.error("Failed to update fabricante: ", e);
-    res.status(500).json({ response: "Falha ao apagar fabricante" });
+    if (typeof newFab.nome === "string") {
+      const uniqueConflict = await uniqueConflictResponseFromError(e, Fabricante, "nome", newFab.nome, Number(id));
+      if (uniqueConflict) return res.status(409).json(uniqueConflict);
+    }
+    if (e instanceof ValidationError) {
+      return res.status(400).json({ response: e.errors[0]?.message ?? "Falha ao atualizar fabricante" });
+    }
+    res.status(500).json({ response: "Falha ao atualizar fabricante" });
   }
 };
 
@@ -278,12 +316,13 @@ export const reassignFabricante = async (
   const t = await sequelize.transaction();
 
   try {
-    const oldFab = await FabricanteModel.findByPk(oldFabId, { transaction: t });
     let usuarioLogado = req.user;
     if (!usuarioLogado) {
+      await t.rollback();
       return res.status(400).json({ response: "Usuario nao autenticado" });
     }
 
+    const oldFab = await FabricanteModel.findByPk(oldFabId, { transaction: t });
     if (!oldFab) {
       await t.rollback();
       return res
@@ -291,7 +330,7 @@ export const reassignFabricante = async (
         .json({ response: "Fabricante a ser deletado nao encontrado" });
     }
 
-    const newFab = await FabricanteModel.findByPk(newFabId);
+    const newFab = await FabricanteModel.findByPk(newFabId, { transaction: t });
 
     if (!newFab) {
       await t.rollback();
@@ -367,11 +406,13 @@ export async function cascadeFabDelete(
   const t = await sequelize.transaction();
   try {
     const { id } = req.params;
-    const fabricante = await FabricanteModel.findByPk(id);
     let usuarioLogado = req.user;
     if (!usuarioLogado) {
+      await t.rollback();
       return res.status(400).json({ response: "Usuario nao autenticado" });
     }
+
+    const fabricante = await FabricanteModel.findByPk(id, { transaction: t });
 
     if (!fabricante) {
       await t.rollback();
@@ -383,19 +424,21 @@ export async function cascadeFabDelete(
       transaction: t,
     });
 
-    AuditLog.bulkCreate(
-      mercsToBeUpdated.map((merc) => ({
-        acao: AuditLogAction.DELETE,
-        alvoTipo: AuditLogTargetType.MERCADORIA,
-        alvoId: merc.id,
-        usuarioId: usuarioLogado.id,
-        data: new Date(),
-        ip: req.ip ?? null,
-        dados: null,
-        nivel: AuditLogLevel.NORMAL,
-      })),
-      { transaction: t },
-    );
+    if (mercsToBeUpdated.length > 0) {
+      await AuditLog.bulkCreate(
+        mercsToBeUpdated.map((merc) => ({
+          acao: AuditLogAction.DELETE,
+          alvoTipo: AuditLogTargetType.MERCADORIA,
+          alvoId: merc.id,
+          usuarioId: usuarioLogado.id,
+          data: new Date(),
+          ip: req.ip ?? null,
+          dados: null,
+          nivel: AuditLogLevel.NORMAL,
+        })),
+        { transaction: t },
+      );
+    }
 
     await AuditLog.create(
       {
@@ -430,3 +473,61 @@ export async function cascadeFabDelete(
     res.status(500).json({ response: "Erro interno ao deletar fabricante." });
   }
 }
+
+export const restaurarFabricante = async (
+  req: Request<{ id: string }>,
+  res: Response<ApiResponse>,
+) => {
+  let nomeParaConflito: string | undefined;
+  const t = await sequelize.transaction();
+  try {
+    const id = Number(req.params.id);
+    const usuarioLogado = req.user;
+    if (!usuarioLogado) {
+      await t.rollback();
+      return res.status(400).json({ response: "Usuario nao autenticado" });
+    }
+    const fabricante = await FabricanteModel.findByPk(id, { paranoid: false, transaction: t });
+    if (!fabricante) {
+      await t.rollback();
+      return res.status(404).json({ response: "Fabricante não encontrado" });
+    }
+    if (!fabricante.deletedAt) {
+      await t.rollback();
+      return res.status(400).json({ response: "Fabricante já está ativo" });
+    }
+    nomeParaConflito = fabricante.nome;
+    const conflict = await findUniqueConflict(Fabricante, "nome", fabricante.nome, id, t);
+    if (conflict && Number(conflict.id) !== id) {
+      await t.rollback();
+      return res.status(409).json(toUniqueConflictResponse("nome", fabricante.nome, conflict));
+    }
+    await fabricante.restore({ transaction: t });
+    await AuditLog.create({
+      acao: AuditLogAction.RESTORE,
+      alvoTipo: AuditLogTargetType.FABRICANTE,
+      alvoId: fabricante.id,
+      usuarioId: usuarioLogado.id,
+      data: new Date(),
+      ip: req.ip ?? null,
+      dados: { restauracao: { nome: fabricante.nome } },
+      nivel: AuditLogLevel.NORMAL,
+    } as any, { transaction: t });
+    await t.commit();
+    return res.status(200).json({ response: "Fabricante restaurado com sucesso" });
+  } catch (e) {
+    await t.rollback();
+    console.error("Failed to restore fabricante: ", e);
+    if (nomeParaConflito !== undefined) {
+      const uniqueConflict = await uniqueConflictResponseFromError(
+        e,
+        Fabricante,
+        "nome",
+        nomeParaConflito,
+        Number(req.params.id),
+      );
+      if (uniqueConflict) return res.status(409).json(uniqueConflict);
+    }
+    return res.status(500).json({ response: "Falha ao restaurar fabricante" });
+  }
+};

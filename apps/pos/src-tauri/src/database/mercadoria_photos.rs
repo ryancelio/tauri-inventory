@@ -47,6 +47,8 @@ async fn create_photo_multipart(mut form: Form, files: Vec<String>) -> Result<Fo
                     code: 500,
                     message: ApiResponse {
                         response: "Erro interno".to_string(),
+                        code: None,
+                        conflito: None,
                     },
                 });
             }

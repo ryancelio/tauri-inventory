@@ -12,6 +12,7 @@ pub mod grupo;
 pub mod loja;
 pub mod mercadoria;
 pub mod mercadoria_photos;
+pub mod restore;
 pub mod usuarios;
 
 #[derive(Deserialize, Serialize)]
@@ -69,6 +70,8 @@ pub fn require_online(state: &State<'_, AppState>) -> Result<(), RustApiError> {
             code: 400,
             message: ApiResponse {
                 response: "Não é possivel alterar dados em modo offline.".to_string(),
+                code: None,
+                conflito: None,
             },
         });
     }
@@ -93,7 +96,7 @@ pub async fn try_connection(
                 code: 503,
                 message: ApiResponse {
                     response: "Erro de conexão. Verifique seu acesso à internet, ou entre em contato com o administrador".to_string(),
-                },
+                 code: None, conflito: None, },
             })
         }
     }
@@ -118,6 +121,8 @@ async fn get_body<T: DeserializeOwned>(
                     code: 500,
                     message: ApiResponse {
                         response: "Erro Interno. Entre em contato com um administrador".to_string(),
+                        code: None,
+                        conflito: None,
                     },
                 })
             }
@@ -136,6 +141,8 @@ async fn get_body<T: DeserializeOwned>(
                 .await;
                 ApiResponse {
                     response: "Erro desconhecido".to_string(),
+                    code: None,
+                    conflito: None,
                 }
             }
         };

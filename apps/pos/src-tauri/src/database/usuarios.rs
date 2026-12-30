@@ -173,3 +173,24 @@ pub fn logout(state: State<'_, AppState>) {
 pub fn get_user_data(state: State<'_, AppState>) -> Option<LoggedUser> {
     state.user_data.lock().unwrap().clone()
 }
+
+#[tauri::command]
+pub async fn restore_usuario(
+    usuario_id: i32,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<ApiResponse, RustApiError> {
+    let ctx = ApiCtx::for_write(&app, &state)?;
+    let request = state
+        .http_client
+        .post(ctx.url(&format!("/usuarios/{usuario_id}/restore")))
+        .bearer_auth(ctx.token);
+    request_json(
+        request,
+        "restore_usuario",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
+}

@@ -28,7 +28,7 @@ const createAtributos = `CREATE TABLE Atributos (
     tipo TEXT NOT NULL,
     createdAt TEXT NOT NULL,
     updatedAt TEXT NOT NULL,
-    nome TEXT NOT NULL,
+    nome TEXT NOT NULL UNIQUE,
     deletedAt TEXT
 );`;
 
@@ -48,7 +48,7 @@ INSERT INTO MercadoriaAtributos (valor,mercadoriaId,atributoId) VALUES (?,?,?)`;
 
 const createCategoria = `CREATE TABLE Categorias (
   id INTEGER NOT NULL PRIMARY KEY,
-  nome TEXT NOT NULL,
+  nome TEXT NOT NULL UNIQUE,
   grupoId INTEGER DEFAULT NULL,
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
@@ -59,7 +59,7 @@ const insertCategoriaStatement =
 
 const createFabricantes = `CREATE TABLE Fabricantes (
   id INTEGER NOT NULL PRIMARY KEY,
-  nome TEXT NOT NULL,
+  nome TEXT NOT NULL UNIQUE,
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   deletedAt TEXT DEFAULT NULL
@@ -70,7 +70,7 @@ const insertFabricantesStatement =
 
 const createGrupos = `CREATE TABLE Grupos (
   id INTEGER NOT NULL PRIMARY KEY,
-  nome TEXT NOT NULL,
+  nome TEXT NOT NULL UNIQUE,
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   deletedAt TEXT DEFAULT NULL
@@ -127,7 +127,7 @@ const createUsuarios = `CREATE TABLE Usuarios (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
   funcao TEXT NOT NULL,
-  usuario TEXT NOT NULL,
+  usuario TEXT NOT NULL UNIQUE,
   senhaHash TEXT NOT NULL,
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,

@@ -354,6 +354,8 @@ pub fn current_token_and_generation(
             code: 401,
             message: crate::ApiResponse {
                 response: "Sessão expirada, faça login novamente.".to_string(),
+                code: None,
+                conflito: None,
             },
         });
     }
@@ -364,6 +366,8 @@ pub fn current_token_and_generation(
             code: 403,
             message: crate::ApiResponse {
                 response: "Usuario não autenticado".to_string(),
+                code: None,
+                conflito: None,
             },
         }),
     }

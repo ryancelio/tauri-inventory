@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ApiResponse, atributoCreate, atributoUpdate, IAtributo } from "@tauri-inventory/types";
 
-export async function getAtributos() {
-  return await invoke<IAtributo[]>("get_atributos");
+export async function getAtributos(getDeleted?: boolean) {
+  return await invoke<IAtributo[]>("get_atributos", { getDeleted });
 }
 
 export async function createAtributo(atributo: atributoCreate) {
@@ -16,4 +16,8 @@ export async function alterarAtributo(atributo: atributoUpdate) {
     id: atributo.id,
     atributo: atributo,
   });
+}
+
+export async function restoreAtributo(id: number) {
+  return await invoke<ApiResponse>("restore_atributo", { id });
 }

@@ -23,13 +23,18 @@ import { getIsOfflineModeActive } from "../../../backend/backendHelper";
 import { useToast } from "../../../context/Toast/ToastContext";
 import { AnimatePresence } from "motion/react";
 import CreateButton from "../Mercadorias/MercadoriaEdit/FormComponents/CreateButton";
+import { DeletedRowsTable, DeletedRow } from "../SharedComponents/DeletedRowsTable";
 
 export const loader: LoaderFunction = async ({ context }) => {
-  const atributos = await getAtributos();
+  const [atributos, todosAtributos] = await Promise.all([
+    getAtributos(),
+    getAtributos(true),
+  ]);
+  const deletedAtributos = todosAtributos.filter((att) => Boolean(att.deletedAt));
   const usuario = context.get(userContext);
   const isOfflineMode = await await getIsOfflineModeActive();
 
-  return { atributos, usuario, isOfflineMode };
+  return { atributos, deletedAtributos, usuario, isOfflineMode };
 };
 
 const TIPO_META: Record<
@@ -57,11 +62,13 @@ const TIPO_META: Record<
 };
 
 export function Component() {
-  const { atributos, usuario, isOfflineMode } = useLoaderData<{
-    atributos: IAtributo[];
-    usuario: UsuarioLogado;
-    isOfflineMode: boolean;
-  }>();
+  const { atributos, deletedAtributos, usuario, isOfflineMode } =
+    useLoaderData<{
+      atributos: IAtributo[];
+      deletedAtributos: IAtributo[];
+      usuario: UsuarioLogado;
+      isOfflineMode: boolean;
+    }>();
   const [showAdd, setShowAdd] = useState(false);
   const [showEdit, setShowEdit] = useState<IAtributo | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<IAtributo | null>(
@@ -104,8 +111,8 @@ export function Component() {
 
     if (sortConfig !== null) {
       result.sort((a, b) => {
-        let aValue: string | number = a[sortConfig.key];
-        let bValue: string | number = b[sortConfig.key];
+        let aValue = a[sortConfig.key] as string | number;
+        let bValue = b[sortConfig.key] as string | number;
 
         if (sortConfig.key === "createdAt" || sortConfig.key === "updatedAt") {
           aValue = new Date(aValue).getTime();
@@ -154,6 +161,20 @@ export function Component() {
 
   const isLockedRow = (att: IAtributo) =>
     att.id === 1 && att.nome.toLowerCase() === "cor";
+
+  const deletedRows: DeletedRow[] = useMemo(
+    () =>
+      deletedAtributos.map((att) => ({
+        id: att.id,
+        nome: att.nome,
+        deletedAt: att.deletedAt,
+        detail: TIPO_META[att.tipo]?.label ?? att.tipo,
+        action: "/gerente/atributos",
+        entityLabel: "atributo",
+        canRestore: canManage,
+      })),
+    [deletedAtributos, canManage],
+  );
 
   const columnCount = 4 + (canManage ? 1 : 0);
   const hasResults = filteredAndSortedAtributos.length > 0;
@@ -453,6 +474,11 @@ export function Component() {
                 canManage && <p>Clique duas vezes em um item para editar.</p>
               )}
             </div>
+            <DeletedRowsTable
+              rows={deletedRows}
+              title="Atributos excluídos"
+              className="mt-3"
+            />
           </div>
         </div>
       </div>

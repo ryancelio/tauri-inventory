@@ -39,3 +39,7 @@ export async function reassignFabricante(oldFabId: number, newFabId: number) {
 export async function fabricanteCascadeDelete(fabId: number) {
   return await invoke<ApiResponse>("cascade_delete_fab", { fabId });
 }
+
+export async function restoreFabricante(id: number) {
+  return await invoke<ApiResponse>("restore_fabricante", { id });
+}

@@ -22,6 +22,7 @@ pub enum AuditLogAction {
     Create,
     Update,
     Delete,
+    Restore,
     Login,
 }
 
@@ -99,6 +100,8 @@ where
         code: 500,
         message: ApiResponse {
             response: format!("Valor inválido para a coluna {coluna} no banco de dados local"),
+            code: None,
+            conflito: None,
         },
     })
 }

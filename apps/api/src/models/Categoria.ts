@@ -13,6 +13,7 @@ import GrupoModel from "./Grupo";
 @Table({
   tableName: "Categorias",
   paranoid: true,
+  indexes: [{ name: "Categorias_nome_unique", unique: true, fields: ["nome"] }],
 })
 export default class CategoriaModel extends Model {
   @AllowNull(false)
@@ -22,6 +23,7 @@ export default class CategoriaModel extends Model {
       async isUnique(this: CategoriaModel, value: string) {
         const categoria = await CategoriaModel.findOne({
           where: { nome: value },
+          paranoid: false,
         });
         if (categoria && categoria.id !== this.id) {
           throw new Error("O nome da categoria já está em uso.");

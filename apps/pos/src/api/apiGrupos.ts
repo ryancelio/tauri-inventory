@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ApiResponse, GrupoDBSent, IGrupo } from "@tauri-inventory/types";
 
-export async function getGrupos() {
-  return await invoke<IGrupo[]>("get_grupos");
+export async function getGrupos(getDeleted?: boolean) {
+  return await invoke<IGrupo[]>("get_grupos", { getDeleted });
 }
 
 export async function createGrupo(nome: string) {
@@ -15,4 +15,7 @@ export async function deleteGrupo(id: number) {
 }
 export async function updateGrupo(id: number, grupo: GrupoDBSent) {
   return await invoke<ApiResponse>("update_grupo", { id, grupo });
+}
+export async function restoreGrupo(id: number) {
+  return await invoke<ApiResponse>("restore_grupo", { id });
 }

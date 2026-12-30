@@ -18,6 +18,8 @@ pub struct Atributo {
     pub tipo: AtributoTipo,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 /// Linha da tabela `Atributos` no SQLite local.
@@ -29,6 +31,8 @@ pub struct SQLiteAtributo {
     pub tipo: String,
     pub created_at: String,
     pub updated_at: String,
+    #[sqlx(rename = "deletedAt")]
+    pub deleted_at: Option<String>,
 }
 
 impl TryFrom<SQLiteAtributo> for Atributo {
@@ -43,6 +47,8 @@ impl TryFrom<SQLiteAtributo> for Atributo {
                     code: 500,
                     message: ApiResponse {
                         response: "Erro interno, contate um administrador!".to_string(),
+                        code: None,
+                        conflito: None,
                     },
                 })
             }
@@ -54,6 +60,7 @@ impl TryFrom<SQLiteAtributo> for Atributo {
             tipo,
             created_at: value.created_at,
             updated_at: value.updated_at,
+            deleted_at: value.deleted_at,
         })
     }
 }

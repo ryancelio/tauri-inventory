@@ -1,9 +1,12 @@
-import { IGrupo, UsuarioLogado } from "@tauri-inventory/types";
+import { IGrupo, UniqueConflictInfo, UsuarioLogado } from "@tauri-inventory/types";
 import { LayoutGrid, ChevronRight, Check, X, Loader2, Ban } from "lucide-react";
 import { GroupEditButton } from "./CategoriasPage";
 import { PropsWithChildren, useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { useToast } from "../../../context/Toast/ToastContext";
+import { DeletedConflictRestoreModal } from "../SharedComponents/RestoreButton";
+import { deletedConflictFromAction } from "../../Routers/routes";
+import { useRevalidator } from "react-router";
 
 export function GrupoTile({
   grp,
@@ -29,10 +32,17 @@ export function GrupoTile({
   onClose: () => void;
 }) {
   const fetcher = useFetcher();
+  const revalidator = useRevalidator();
   const toaster = useToast();
+  const [conflito, setConflito] = useState<UniqueConflictInfo | null>(null);
 
   useEffect(() => {
     if (!fetcher.data) return;
+    const deletedConflict = deletedConflictFromAction(fetcher.data);
+    if (deletedConflict) {
+      setConflito(deletedConflict);
+      return;
+    }
 
     toaster.toast({
       title: isNew ? "Criar Grupo" : "Editar Grupo",
@@ -45,7 +55,22 @@ export function GrupoTile({
   }, [fetcher.data]);
 
   return (
-    <GrupoTileWrapper
+    <>
+      {conflito && (
+        <DeletedConflictRestoreModal
+          conflito={conflito}
+          action="/gerente/grupos"
+          entityLabel="grupo"
+          extraWarning="As categorias excluídas em cascata com este grupo NÃO serão restauradas. Restaure cada categoria separadamente."
+          onClose={() => setConflito(null)}
+          onRestored={() => {
+            setConflito(null);
+            onClose();
+            revalidator.revalidate();
+          }}
+        />
+      )}
+      <GrupoTileWrapper
       handleDrop={handleDrop}
       grp={grp}
       isSelected={isSelected}
@@ -70,7 +95,9 @@ export function GrupoTile({
               />
             </>
           ) : (
-            <>{grp.nome}</>
+            <>
+              {grp.nome}
+            </>
           )}
         </h2>
 
@@ -109,7 +136,7 @@ export function GrupoTile({
           )}
         </div>
       </fetcher.Form>
-      {usuario.funcao !== "vendedor" && !isOfflineMode && !isEditing && (
+      {usuario.funcao !== "vendedor" && !isOfflineMode && !isEditing && !isNew && (
         <GroupEditButton
           size={18}
           disabled={isOfflineMode}
@@ -125,6 +152,7 @@ export function GrupoTile({
         }`}
       />
     </GrupoTileWrapper>
+    </>
   );
 }
 

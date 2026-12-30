@@ -9,16 +9,18 @@ use crate::{ApiResponse, AppState, RustApiError};
 pub async fn get_atributos(
     state: State<'_, AppState>,
     app: AppHandle,
+    get_deleted: Option<bool>,
 ) -> Result<Vec<Atributo>, RustApiError> {
     if is_offline(&state) {
-        return offline_get_atributos(&state, &app).await;
+        return offline_get_atributos(&state, &app, get_deleted).await;
     }
 
     let ctx = ApiCtx::new(&app, &state)?;
-    let request = state
-        .http_client
-        .get(ctx.url("/atributos"))
-        .bearer_auth(ctx.token);
+    let mut url = ctx.url("/atributos");
+    if let Some(get_deleted) = get_deleted {
+        url = format!("{url}?all={get_deleted}");
+    }
+    let request = state.http_client.get(url).bearer_auth(ctx.token);
     request_json(
         request,
         "get_atributos",
@@ -88,6 +90,27 @@ pub async fn delete_atributo(
     request_json(
         request,
         "delete_atributo",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn restore_atributo(
+    id: i32,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<ApiResponse, RustApiError> {
+    let ctx = ApiCtx::for_write(&app, &state)?;
+    let request = state
+        .http_client
+        .post(ctx.url(&format!("/atributos/{id}/restore")))
+        .bearer_auth(ctx.token);
+    request_json(
+        request,
+        "restore_atributo",
         &state,
         &app,
         ctx.session_generation,

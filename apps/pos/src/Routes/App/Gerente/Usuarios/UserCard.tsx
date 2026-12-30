@@ -19,6 +19,8 @@ export default function UsersCard({
   const [addModal, setAddModal] = useState<ILoja | null>(null);
   const [editModal, setEditModal] = useState<UsuarioListing | null>(null);
 
+  // A listagem principal traz apenas usuários ativos (não excluídos); o
+  // subconjunto `ativo === false` é mantido separado do conceito de restore.
   const usuariosAtivos = useMemo(
     () => users.filter((user) => user.ativo === true),
     [users],

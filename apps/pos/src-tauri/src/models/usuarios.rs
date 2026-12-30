@@ -23,6 +23,8 @@ impl TryFrom<&str> for Funcao {
                     code: 500,
                     message: ApiResponse {
                         response: "Erro interno, contate um administrador!".to_string(),
+                        code: None,
+                        conflito: None,
                     },
                 })
             }

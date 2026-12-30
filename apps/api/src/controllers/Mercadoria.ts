@@ -42,6 +42,10 @@ import LojasModel from "../models/Lojas";
 import AtributoModel from "../models/Atributo";
 import AuditLog, { AuditCreate, getAuditChanges } from "../models/AuditLogs";
 import { MercadoriaKey } from "../models/MercadoriaKeys";
+import {
+  RestoreDependencyConflictError,
+  restoreDeletedAncestors,
+} from "../helpers/restoreDependencies";
 
 function caracteristicasParser(
   mercadoria: MercadoriaCreate | MercadoriaUpdate,
@@ -911,6 +915,7 @@ export const deletarMercadoria = async (
     console.log(mercadoria);
 
     if (!mercadoria) {
+      await t.rollback();
       return res
         .status(400)
         .json({ response: "Mercadoria para ser deletada nao encontrada" });
@@ -938,6 +943,70 @@ export const deletarMercadoria = async (
     await t.rollback();
     console.error("Failed to delete mercadoria: ", e);
     res.status(500).json({ response: "Failed to delete mercadoria" });
+  }
+};
+
+export const restaurarMercadoria = async (
+  req: Request<{ id: string }>,
+  res: Response<ApiResponse>,
+) => {
+  const t = await sequelize.transaction();
+  try {
+    const id = Number(req.params.id);
+    const user = req.user as IUsuario;
+
+    if (!Number.isInteger(id)) {
+      await t.rollback();
+      return res.status(400).json({ response: "Id da mercadoria inválido!" });
+    }
+
+    const mercadoria = await MercadoriaModel.findByPk(id, {
+      paranoid: false,
+      transaction: t,
+    });
+    if (!mercadoria) {
+      await t.rollback();
+      return res.status(404).json({ response: "Mercadoria não encontrada" });
+    }
+    if (!mercadoria.get("deletedAt")) {
+      await t.rollback();
+      return res.status(400).json({ response: "Mercadoria já está ativa" });
+    }
+
+    // Fabricante, categoria e grupo precisam estar ativos para que a
+    // mercadoria volte a aparecer nas listagens e nos filtros.
+    const restauradosEmCadeia = await restoreDeletedAncestors(
+      AuditLogTargetType.MERCADORIA,
+      mercadoria.id,
+      { transaction: t, usuarioId: user.id, ip: req.ip ?? null },
+    );
+
+    await mercadoria.restore({ transaction: t });
+    await AuditLog.create(
+      {
+        acao: AuditLogAction.RESTORE,
+        alvoTipo: AuditLogTargetType.MERCADORIA,
+        alvoId: mercadoria.id,
+        usuarioId: user.id,
+        data: new Date(),
+        ip: req.ip ?? null,
+        dados: { restauracao: { descricao: mercadoria.descricao } },
+        nivel: AuditLogLevel.NORMAL,
+      } as any,
+      { transaction: t },
+    );
+    await t.commit();
+    return res.status(200).json({
+      response: "Mercadoria restaurada com sucesso",
+      restauradosEmCadeia,
+    });
+  } catch (e) {
+    await t.rollback();
+    console.error("Failed to restore mercadoria: ", e);
+    if (e instanceof RestoreDependencyConflictError) {
+      return res.status(409).json(e.payload);
+    }
+    return res.status(500).json({ response: "Falha ao restaurar mercadoria" });
   }
 };
 

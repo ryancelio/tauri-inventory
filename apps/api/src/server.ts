@@ -17,6 +17,7 @@ import path from "path";
 import logsRouter from "./routes/Logs";
 import MercadoriaModel from "./models/Mercadoria";
 import lojasRouter from "./routes/Loja";
+import { getRestorePreview } from "./controllers/RestorePreview";
 
 const app = express();
 
@@ -35,6 +36,12 @@ app.use("/lojas", requiresAuth, lojasRouter);
 app.get("/health", (req, res, next) => {
   res.status(200).json({ response: "Ok", timestamp: new Date().toISOString() });
 });
+app.get(
+  "/restore-preview/:tipo/:id",
+  requiresAuth,
+  requiredRole(["admin", "gerente"]),
+  getRestorePreview,
+);
 app.get("/backup/download/full", requiresAuth, requestFullBackup);
 app.get("/backup/download/incremental", createIncrementalBackup);
 

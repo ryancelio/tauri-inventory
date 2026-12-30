@@ -9,11 +9,31 @@ export type ActionResponse<T> = {
   ok: boolean;
   response: string;
   errors?: T;
+  code?: string;
+  conflito?: import("@tauri-inventory/types").UniqueConflictInfo;
 };
 
 export interface ActionErrorData<T> {
-  message: { response: string };
+  message: { response: string; code?: string; conflito?: import("@tauri-inventory/types").UniqueConflictInfo };
   errors?: T;
+}
+
+/** Preserva o payload 409 da API através do limite do Tauri/React Router. */
+export function actionErrorResponse(e: any) {
+  return {
+    ok: false as const,
+    response: e?.message?.response ?? "Erro desconhecido",
+    code: e?.message?.code,
+    conflito: e?.message?.conflito,
+    errors: e?.errors,
+  };
+}
+
+/** Só abre o modal de reativação quando o conflito é com um registro excluído. */
+export function deletedConflictFromAction(data: any) {
+  if (data?.ok !== false || data?.code !== "UNIQUE_CONFLICT") return null;
+  if (!data.conflito?.deletedAt) return null;
+  return data.conflito as import("@tauri-inventory/types").UniqueConflictInfo;
 }
 
 // const app = [];

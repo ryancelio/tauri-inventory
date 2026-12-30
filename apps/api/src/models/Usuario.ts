@@ -7,6 +7,7 @@ import LojasModel from "./Lojas";
 @Table({
   tableName: "Usuarios",
   paranoid: true,
+  indexes: [{ name: "Usuarios_usuario_unique", unique: true, fields: ["usuario"] }],
 })
 export default class UsuarioModel extends Model {
   @AllowNull(false)
@@ -34,11 +35,11 @@ export default class UsuarioModel extends Model {
   @AllowNull(false)
   @Column({
     type: DataTypes.STRING,
-    unique: false,
     validate: {
       async isUnique(this: UsuarioModel, value: string) {
         const usuario = await UsuarioModel.findOne({
           where: { usuario: value },
+          paranoid: false,
         });
         if (usuario && usuario.id !== this.id) {
           throw new Error("O usuário já está em uso.");

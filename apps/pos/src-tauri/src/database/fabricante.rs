@@ -166,3 +166,24 @@ pub async fn cascade_delete_fab(
     )
     .await
 }
+
+#[tauri::command]
+pub async fn restore_fabricante(
+    id: i32,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<ApiResponse, RustApiError> {
+    let ctx = ApiCtx::for_write(&app, &state)?;
+    let request = state
+        .http_client
+        .post(ctx.url(&format!("/fabricantes/{id}/restore")))
+        .bearer_auth(ctx.token);
+    request_json(
+        request,
+        "restore_fabricante",
+        &state,
+        &app,
+        ctx.session_generation,
+    )
+    .await
+}

@@ -9,6 +9,8 @@ pub struct Fabricante {
     pub nome: String,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 impl From<Fabricante> for MercReportFabricante {
     fn from(value: Fabricante) -> Self {
@@ -38,6 +40,8 @@ pub struct SQLiteFabricante {
     pub nome: String,
     pub created_at: String,
     pub updated_at: String,
+    #[sqlx(rename = "deletedAt")]
+    pub deleted_at: Option<String>,
 }
 
 impl From<SQLiteFabricante> for Fabricante {
@@ -47,6 +51,7 @@ impl From<SQLiteFabricante> for Fabricante {
             nome: value.nome,
             created_at: value.created_at,
             updated_at: value.updated_at,
+            deleted_at: value.deleted_at,
         }
     }
 }

@@ -59,6 +59,8 @@ pub async fn get_latest_backup(
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao baixar arquivo: {e}"),
+            code: None,
+            conflito: None,
         },
     })?;
 
@@ -66,6 +68,8 @@ pub async fn get_latest_backup(
         code: 500,
         message: ApiResponse {
             response: format!("Erro ao baixar arquivo: {e}"),
+            code: None,
+            conflito: None,
         },
     })?;
 
@@ -74,5 +78,7 @@ pub async fn get_latest_backup(
     let _ = log_to_default(&app, &format!("Database backup download sucessful!")).await;
     Ok(ApiResponse {
         response: String::from("Backup salvo com sucesso!"),
+        code: None,
+        conflito: None,
     })
 }

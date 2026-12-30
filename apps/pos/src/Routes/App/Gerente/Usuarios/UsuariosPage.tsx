@@ -13,11 +13,22 @@ import UsersCard from "./UserCard";
 import {
   createUsuarioAction,
   deactivateUsuarioAction,
+  restoreUsuarioAction,
   updateUsuarioAction,
 } from "../../../Routers/Actions/UsuariosActions";
+import {
+  DeletedRowsTable,
+  DeletedRow,
+} from "../../SharedComponents/DeletedRowsTable";
 
 export async function loader({ context }: LoaderFunctionArgs) {
-  const usuarios = await getUsuarios(true);
+  const [usuarios, todosUsuarios] = await Promise.all([
+    getUsuarios(),
+    getUsuarios(true),
+  ]);
+  const deletedUsuarios = todosUsuarios.filter((user) =>
+    Boolean(user.deletedAt),
+  );
   const usuarioLogado = context.get(userContext);
   const isOfflineMode = await getIsOfflineModeActive();
   const lojas = await getLojas();
@@ -26,7 +37,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
     return redirect("/unauthorized");
   }
 
-  return { usuarios, isOfflineMode, usuarioLogado, lojas };
+  return { usuarios, deletedUsuarios, isOfflineMode, usuarioLogado, lojas };
 }
 
 export async function action({ request, context }: ActionFunctionArgs) {
@@ -51,13 +62,18 @@ export async function action({ request, context }: ActionFunctionArgs) {
       case "DELETE":
         response = await deactivateUsuarioAction(formData);
         break;
+      case "PATCH":
+        response = await restoreUsuarioAction(formData);
+        break;
     }
     return { ok: true, response: response.response };
   } catch (e: any) {
     console.error(e);
     return {
       ok: false,
-      response: e.message.response,
+      response: e?.message?.response ?? "Erro desconhecido",
+      code: e?.message?.code,
+      conflito: e?.message?.conflito,
       errors: e?.errors,
     };
   }
@@ -66,7 +82,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
 export function Component() {
   const [search, setSearch] = useState("");
 
-  const { usuarios, usuarioLogado, isOfflineMode, lojas } =
+  const { usuarios, deletedUsuarios, usuarioLogado, isOfflineMode, lojas } =
     useLoaderData<typeof loader>();
 
   const usuariosFiltrados = useMemo(() => {
@@ -77,6 +93,29 @@ export function Component() {
         user.id.toString().includes(search),
     );
   }, [usuarios, search]);
+
+  const deletedRows: DeletedRow[] = useMemo(
+    () =>
+      deletedUsuarios.map((user) => {
+        const canRestore =
+          !isOfflineMode &&
+          usuarioLogado.funcao !== "vendedor" &&
+          user.id !== usuarioLogado.id &&
+          (usuarioLogado.funcao === "admin" ||
+            (usuarioLogado.local.id === user.local.id &&
+              user.funcao !== "admin"));
+        return {
+          id: user.id,
+          nome: user.nome,
+          deletedAt: user.deletedAt,
+          detail: `${user.usuario} · ${user.local?.nome ?? ""}`,
+          action: "/gerente/usuarios",
+          entityLabel: "usuário",
+          canRestore,
+        };
+      }),
+    [deletedUsuarios, isOfflineMode, usuarioLogado],
+  );
 
   return (
     <>
@@ -120,7 +159,7 @@ export function Component() {
           </div>
 
           {/* Cards */}
-          <div className="grid grid-cols-1 gap-5 overflow-y-auto p-5 xl:grid-cols-3">
+          <div className="grid min-h-0 grid-cols-1 gap-5 overflow-y-auto p-5 xl:grid-cols-3">
             {lojas.map((loja) => (
               <UsersCard
                 usuario={usuarioLogado}
@@ -131,6 +170,14 @@ export function Component() {
                 loja={loja}
               />
             ))}
+          </div>
+
+          {/* Sub-tabela de excluídos, fora da listagem principal */}
+          <div className="shrink-0 border-t border-slate-200 px-5 py-3">
+            <DeletedRowsTable
+              rows={deletedRows}
+              title="Usuários excluídos"
+            />
           </div>
         </div>
       </div>

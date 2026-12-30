@@ -1,13 +1,15 @@
 import { RouteObject } from "react-router";
-import { criarCategoriaAction, deleteCategoriaAction, alterarCategoriaAction } from "../../../Actions/CategoriasActions";
+import {
+  criarCategoriaAction,
+  deleteCategoriaAction,
+  alterarCategoriaAction,
+  restoreCategoriaAction,
+} from "../../../Actions/CategoriasActions";
 
 const CategoriasMutationRoute: RouteObject[] = [
   {
     path: "categorias",
     action: async ({ request }) => {
-      // console.log(
-      //   Object.fromEntries((await request.formData()).entries()),
-      // );
       try {
         const method = request.method;
         const formData = await request.formData();
@@ -22,17 +24,22 @@ const CategoriasMutationRoute: RouteObject[] = [
           case "PUT":
             response = await alterarCategoriaAction(formData);
             break;
+          case "PATCH":
+            response = await restoreCategoriaAction(formData);
+            break;
         }
         return { ok: true, response: response?.response };
       } catch (e: any) {
         console.error(e);
         return {
           ok: false,
-          response: e.message.response,
+          response: e?.message?.response ?? "Erro desconhecido",
+          code: e?.message?.code,
+          conflito: e?.message?.conflito,
         };
       }
     },
   },
-]
+];
 
 export default CategoriasMutationRoute;

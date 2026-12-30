@@ -35,7 +35,7 @@ pub async fn offline_get_mercadorias(
 
     let mercadorias = query.fetch_all(&pool).await.map_err(offline_db_err)?;
 
-    let categorias = offline_get_categorias(state, app).await?;
+    let categorias = offline_get_categorias(state, app, None).await?;
     let fabricantes = offline_get_fabricantes(state, app, None).await?;
 
     let categorias_por_id: HashMap<i32, Categoria> =
@@ -388,6 +388,7 @@ mod tests {
                 nome: "Nike".to_string(),
                 created_at: "2024-01-01T00:00:00.000Z".to_string(),
                 updated_at: "2024-01-01T00:00:00.000Z".to_string(),
+                deleted_at: None,
             },
         )]);
 
@@ -401,9 +402,11 @@ mod tests {
                     nome: "Vestuario".to_string(),
                     created_at: "2024-01-01T00:00:00.000Z".to_string(),
                     updated_at: "2024-01-01T00:00:00.000Z".to_string(),
+                    deleted_at: None,
                 },
                 created_at: "2024-01-01T00:00:00.000Z".to_string(),
                 updated_at: "2024-01-01T00:00:00.000Z".to_string(),
+                deleted_at: None,
             },
         )]);
 

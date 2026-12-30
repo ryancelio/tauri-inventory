@@ -6,6 +6,7 @@ export interface IAtributo {
   tipo: AtributoTypesType;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface IAtributoDB {

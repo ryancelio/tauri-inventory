@@ -15,6 +15,7 @@ import {
 @Table({
   tableName: "Grupos",
   paranoid: true,
+  indexes: [{ name: "Grupos_nome_unique", unique: true, fields: ["nome"] }],
 })
 export default class GrupoModel extends Model {
   @AllowNull(false)
@@ -30,10 +31,11 @@ export default class GrupoModel extends Model {
     type: DataTypes.STRING,
     validate: {
       async isUnique(this: GrupoModel, value: string) {
-        const atributo = await GrupoModel.findOne({
+        const grupo = await GrupoModel.findOne({
           where: { nome: value },
+          paranoid: false,
         });
-        if (atributo && atributo.id !== this.id) {
+        if (grupo && grupo.id !== this.id) {
           throw new Error("O nome do grupo já está em uso.");
         }
       },
@@ -46,12 +48,13 @@ export default class GrupoModel extends Model {
 
   @AfterDestroy
   static async destroyCategoria(
-    instance: CategoriaModel,
+    instance: GrupoModel,
     options: InstanceDestroyOptions,
   ) {
     const id = instance.id;
     await CategoriaModel.destroy({
       where: { grupoId: id },
+      transaction: options.transaction,
     });
   }
 }

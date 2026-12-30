@@ -10,16 +10,27 @@ import { useToast } from "../../../context/Toast/ToastContext";
 import { getIsOfflineModeActive } from "../../../backend/backendHelper";
 import { AnimatePresence, motion } from "motion/react";
 import DeleteFabModal from "./DeleteFabModal";
+import {
+  DeletedRowsTable,
+  DeletedRow,
+} from "../SharedComponents/DeletedRowsTable";
 
 export const loader: LoaderFunction = async ({ context }) => {
-  const fabricantes = await getFabricantes();
+  const [fabricantes, todosFabricantes] = await Promise.all([
+    getFabricantes(),
+    getFabricantes(true),
+  ]);
+  const deletedFabricantes = todosFabricantes.filter((fab) =>
+    Boolean(fab.deletedAt),
+  );
   const isOfflineMode = await getIsOfflineModeActive();
   const usuario = context.get(userContext);
-  return { fabricantes, usuario, isOfflineMode };
+  return { fabricantes, deletedFabricantes, usuario, isOfflineMode };
 };
 
 export interface FabricantesPageLoaderData {
   fabricantes: IFabricante[];
+  deletedFabricantes: IFabricante[];
   usuario: UsuarioLogado;
   isOfflineMode: boolean;
 }
@@ -33,7 +44,7 @@ const columns: { key: SortColumn; label: string; className: string }[] = [
 ];
 
 export function Component() {
-  const { fabricantes, usuario, isOfflineMode } =
+  const { fabricantes, deletedFabricantes, usuario, isOfflineMode } =
     useLoaderData<FabricantesPageLoaderData>();
   const fetcher = useFetcher();
   const [filter, setFilter] = useState("");
@@ -113,6 +124,21 @@ export function Component() {
     if (!canEdit) return;
     setEditingFab(fab);
   };
+
+  const deletedRows: DeletedRow[] = useMemo(
+    () =>
+      deletedFabricantes.map((fab) => ({
+        id: fab.id,
+        nome: fab.nome,
+        deletedAt: fab.deletedAt,
+        action: "/gerente/fabricantes",
+        entityLabel: "fabricante",
+        warning:
+          "As mercadorias excluídas em cascata com este fabricante NÃO serão restauradas. Restaure cada mercadoria separadamente.",
+        canRestore: canEdit,
+      })),
+    [deletedFabricantes, canEdit],
+  );
 
   return (
     <>
@@ -398,6 +424,12 @@ export function Component() {
               {canEdit && <span>Clique duas vezes para editar</span>}
             </footer>
           )}
+          <div className="shrink-0 px-4 pb-3">
+            <DeletedRowsTable
+              rows={deletedRows}
+              title="Fabricantes excluídos"
+            />
+          </div>
         </motion.div>
       </div>
     </>

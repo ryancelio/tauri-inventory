@@ -27,6 +27,7 @@ export enum AuditLogAction {
   UPDATE = "UPDATE",
   DELETE = "DELETE",
   LOGIN = "LOGIN",
+  RESTORE = "RESTORE",
   //   LOGOUT = "LOGOUT",
 }
 export function isAuditLogAction(
@@ -57,6 +58,7 @@ export type AuditChanges<T> = {
 export interface AuditData<T> {
   alteracoes?: AuditChanges<T>;
   criacao?: T;
+  restauracao?: Partial<T> & { [key: string]: unknown };
 }
 
 export type PossibleLogs =

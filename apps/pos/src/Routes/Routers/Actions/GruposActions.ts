@@ -5,6 +5,7 @@ import {
   createGrupo,
   deleteGrupo,
   updateGrupo as apiUpdateGrupo,
+  restoreGrupo,
 } from "../../../api/apiHelper";
 
 export async function createGrupoAction(formData: FormData) {
@@ -32,4 +33,10 @@ export async function updateGrupo(formData: FormData) {
   };
   console.log(grupo);
   return await apiUpdateGrupo(id, grupo);
+}
+
+export async function restoreGrupoAction(formData: FormData) {
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id)) throw { message: { response: "ID inválido" } };
+  return await restoreGrupo(id);
 }

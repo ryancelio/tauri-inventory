@@ -154,6 +154,8 @@ pub async fn start_update(app: AppHandle) -> Result<(), RustApiError> {
             code: 400,
             message: ApiResponse {
                 response: "Atualização já em andamento, aguarde..".to_string(),
+                code: None,
+                conflito: None,
             },
         });
     }
@@ -167,6 +169,8 @@ pub async fn start_update(app: AppHandle) -> Result<(), RustApiError> {
                 code: 400,
                 message: ApiResponse {
                     response: "Nenhuma atualização disponível no momento.".to_string(),
+                    code: None,
+                    conflito: None,
                 },
             })
         }
@@ -190,6 +194,8 @@ pub async fn start_update(app: AppHandle) -> Result<(), RustApiError> {
             code: 500,
             message: ApiResponse {
                 response: "Erro interno ao abrir janela para atualizar".to_string(),
+                code: None,
+                conflito: None,
             },
         });
     }

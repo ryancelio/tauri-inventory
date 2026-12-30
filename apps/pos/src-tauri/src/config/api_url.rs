@@ -70,6 +70,8 @@ pub async fn check_api_url(
                 message: {
                     ApiResponse {
                         response: "URL Inválida.".to_string(),
+                        code: None,
+                        conflito: None,
                     }
                 },
             });
@@ -89,6 +91,8 @@ pub async fn check_api_url(
                     code: 500,
                     message: ApiResponse {
                         response: "Erro interno, entre em contato com um administrador".to_string(),
+                        code: None,
+                        conflito: None,
                     },
                 });
             }
@@ -103,6 +107,8 @@ pub async fn check_api_url(
         .await;
         Ok(ApiResponse {
             response: "URL Válida!".to_string(),
+            code: None,
+            conflito: None,
         })
     } else {
         let status = response.status();
@@ -113,6 +119,8 @@ pub async fn check_api_url(
             .await
             .unwrap_or_else(|_| ApiResponse {
                 response: "Erro desconhecido".to_string(),
+                code: None,
+                conflito: None,
             });
         Err(RustApiError {
             code: status.as_u16(),

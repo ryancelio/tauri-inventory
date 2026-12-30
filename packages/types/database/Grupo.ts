@@ -3,6 +3,7 @@ export interface GrupoCategorias {
   nome: string;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface IGrupo {
@@ -11,6 +12,7 @@ export interface IGrupo {
   categorias: GrupoCategorias[];
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface GrupoDB {

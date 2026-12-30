@@ -92,12 +92,16 @@ pub async fn recheck_api_status(
     if is_online {
         Ok(ApiResponse {
             response: "Conexão Reestabelecida com sucesso".to_string(),
+            code: None,
+            conflito: None,
         })
     } else {
         Err(RustApiError {
             code: 400,
             message: ApiResponse {
                 response: "Não foi possível estabelecer uma conexão ao servidor.".to_string(),
+                code: None,
+                conflito: None,
             },
         })
     }

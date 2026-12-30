@@ -1,8 +1,10 @@
-import { IFabricante } from "@tauri-inventory/types";
-import { useEffect, useRef } from "react";
-import { useFetcher } from "react-router";
+import { IFabricante, UniqueConflictInfo } from "@tauri-inventory/types";
+import { useEffect, useRef, useState } from "react";
+import { useFetcher, useRevalidator } from "react-router";
 import FullscreenInfoModal from "../SharedComponents/InfoModal";
 import { useToast } from "../../../context/Toast/ToastContext";
+import { deletedConflictFromAction } from "../../Routers/routes";
+import { DeletedConflictRestoreModal } from "../SharedComponents/RestoreButton";
 
 export default function FabricanteModal({
   onClose,
@@ -15,7 +17,9 @@ export default function FabricanteModal({
 }) {
   const fetcher = useFetcher();
   const actionData = fetcher.data;
+  const revalidator = useRevalidator();
   const toaster = useToast();
+  const [conflito, setConflito] = useState<UniqueConflictInfo | null>(null);
 
   // const isSaving = fetcher.state !== "idle";
   const method = mode === "edit" ? "PUT" : "POST";
@@ -29,16 +33,20 @@ export default function FabricanteModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (actionData) {
-      toaster.toast({
-        title: `${toastTitle} Fabricante`,
-        message: actionData.ok
-          ? `Fabricante ${mode === "edit" ? "Editado" : "Criado"} com sucesso`
-          : `Erro ao ${mode === "edit" ? "editar" : "criar"} fabricante`,
-        type: actionData.ok ? "success" : "error",
-      });
-      if (actionData.ok) onClose();
+    if (!actionData) return;
+    const deletedConflict = deletedConflictFromAction(actionData);
+    if (deletedConflict) {
+      setConflito(deletedConflict);
+      return;
     }
+    toaster.toast({
+      title: `${toastTitle} Fabricante`,
+      message: actionData.ok
+        ? `Fabricante ${mode === "edit" ? "Editado" : "Criado"} com sucesso`
+        : actionData.response ?? `Erro ao ${mode === "edit" ? "editar" : "criar"} fabricante`,
+      type: actionData.ok ? "success" : "error",
+    });
+    if (actionData.ok) onClose();
   }, [actionData]);
 
   if (mode === "edit" && !fabricante) {
@@ -55,7 +63,22 @@ export default function FabricanteModal({
     });
   }
   return (
-    <FullscreenInfoModal
+    <>
+      {conflito && (
+        <DeletedConflictRestoreModal
+          conflito={conflito}
+          action="/gerente/fabricantes"
+          entityLabel="fabricante"
+          extraWarning="As mercadorias excluídas em cascata com este fabricante NÃO serão restauradas. Restaure cada mercadoria separadamente."
+          onClose={() => setConflito(null)}
+          onRestored={() => {
+            setConflito(null);
+            onClose();
+            revalidator.revalidate();
+          }}
+        />
+      )}
+      <FullscreenInfoModal
       onClose={onClose}
       title={mode === "edit" ? "Editar Fabricante" : "Criar Fabricante"}
       action={() => handleSubmit()}
@@ -84,6 +107,7 @@ export default function FabricanteModal({
           />
         </div>
       </fetcher.Form>
-    </FullscreenInfoModal>
+      </FullscreenInfoModal>
+    </>
   );
 }

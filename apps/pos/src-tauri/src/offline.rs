@@ -45,6 +45,8 @@ pub async fn set_offline_mode(
 
     Ok(ApiResponse {
         response: "Modo offline ativo com sucesso".to_string(),
+        code: None,
+        conflito: None,
     })
 }
 
@@ -63,6 +65,8 @@ pub async fn check_db_exists(app: AppHandle) -> Result<bool, RustApiError> {
                 code: 404,
                 message: ApiResponse {
                     response: "Banco de dados inexistente".to_string(),
+                    code: None,
+                    conflito: None,
                 },
             })
         }

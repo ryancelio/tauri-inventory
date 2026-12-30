@@ -51,16 +51,26 @@ pub struct AppState {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ApiResponse {
     pub response: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub conflito: Option<serde_json::Value>,
 }
 impl From<String> for ApiResponse {
     fn from(value: String) -> Self {
-        ApiResponse { response: value }
+        ApiResponse {
+            response: value,
+            code: None,
+            conflito: None,
+        }
     }
 }
 impl From<&str> for ApiResponse {
     fn from(value: &str) -> Self {
         ApiResponse {
             response: value.to_string(),
+            code: None,
+            conflito: None,
         }
     }
 }
@@ -75,6 +85,8 @@ impl RustApiError {
             code: 500,
             message: ApiResponse {
                 response: str.to_string(),
+                code: None,
+                conflito: None,
             },
         }
     }
@@ -83,7 +95,11 @@ impl From<String> for RustApiError {
     fn from(value: String) -> Self {
         RustApiError {
             code: 500,
-            message: ApiResponse { response: value },
+            message: ApiResponse {
+                response: value,
+                code: None,
+                conflito: None,
+            },
         }
     }
 }
@@ -93,6 +109,8 @@ impl From<&str> for RustApiError {
             code: 500,
             message: ApiResponse {
                 response: value.to_string(),
+                code: None,
+                conflito: None,
             },
         }
     }
@@ -150,12 +168,14 @@ pub fn run() {
             database::mercadoria::get_mercadoria_by_key,
             database::mercadoria::get_mercadorias_simple,
             database::mercadoria::get_mercadorias_simple_log,
+            database::categoria::restore_categoria,
             database::categoria::get_categorias,
             database::categoria::create_categoria,
             database::categoria::update_categoria,
             database::categoria::delete_categoria,
             database::categoria::reassign_categoria,
             database::categoria::get_categoria_merc_count,
+            database::fabricante::restore_fabricante,
             database::fabricante::get_fabricantes,
             database::fabricante::criar_fabricante,
             database::fabricante::editar_fabricante,
@@ -163,10 +183,12 @@ pub fn run() {
             database::fabricante::get_fabricante_mercadoria_count,
             database::fabricante::reassign_fabricante,
             database::fabricante::cascade_delete_fab,
+            database::grupo::restore_grupo,
             database::grupo::get_grupos,
             database::grupo::create_grupo,
             database::grupo::update_grupo,
             database::grupo::delete_grupo,
+            database::usuarios::restore_usuario,
             database::usuarios::login,
             database::usuarios::get_user_data,
             database::usuarios::logout,
@@ -177,6 +199,9 @@ pub fn run() {
             database::usuarios::criar_usuario,
             database::usuarios::update_usuario,
             database::usuarios::desativar_usuario,
+            database::atributo::restore_atributo,
+            database::restore::get_restore_preview,
+            database::restore::restore_mercadoria,
             database::atributo::get_atributos,
             database::atributo::create_atributo,
             database::atributo::update_atributo,

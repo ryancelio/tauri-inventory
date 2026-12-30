@@ -14,19 +14,30 @@ use crate::{
 pub async fn offline_get_grupos(
     state: &State<'_, AppState>,
     app: &AppHandle,
+    get_deleted: Option<bool>,
 ) -> Result<Vec<Grupo>, RustApiError> {
     let pool = get_db_pool(state, app)?;
+    let get_deleted = get_deleted.unwrap_or(false);
 
-    let grupos: Vec<SQLiteGrupo> = sqlx::query_as("SELECT * FROM Grupos WHERE deletedAt IS NULL")
+    let grupos_sql = if get_deleted {
+        "SELECT * FROM Grupos"
+    } else {
+        "SELECT * FROM Grupos WHERE deletedAt IS NULL"
+    };
+    let grupos: Vec<SQLiteGrupo> = sqlx::query_as(grupos_sql)
         .fetch_all(&pool)
         .await
         .map_err(offline_db_err)?;
 
-    let categorias: Vec<SQLiteCategoria> =
-        sqlx::query_as("SELECT * FROM Categorias WHERE deletedAt IS NULL")
-            .fetch_all(&pool)
-            .await
-            .map_err(offline_db_err)?;
+    let categorias_sql = if get_deleted {
+        "SELECT * FROM Categorias"
+    } else {
+        "SELECT * FROM Categorias WHERE deletedAt IS NULL"
+    };
+    let categorias: Vec<SQLiteCategoria> = sqlx::query_as(categorias_sql)
+        .fetch_all(&pool)
+        .await
+        .map_err(offline_db_err)?;
 
     let mut categorias_por_grupo: HashMap<i32, Vec<CategoriaResumo>> = HashMap::new();
 

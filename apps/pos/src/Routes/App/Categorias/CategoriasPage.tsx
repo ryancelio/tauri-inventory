@@ -13,21 +13,37 @@ import { useToast } from "../../../context/Toast/ToastContext";
 import FullscreenInfoModal from "../SharedComponents/InfoModal";
 import CreateButton from "../Mercadorias/MercadoriaEdit/FormComponents/CreateButton";
 import { CategoriaDeleteModal } from "./CategoriaDeleteModal";
+import {
+  DeletedRowsTable,
+  DeletedRow,
+} from "../SharedComponents/DeletedRowsTable";
 
 export const loader: LoaderFunction = async ({ context }) => {
-  const grupos = await getGrupos();
+  const [grupos, todosGrupos] = await Promise.all([
+    getGrupos(),
+    getGrupos(true),
+  ]);
+  const deletedGrupos = todosGrupos.filter((grp) => Boolean(grp.deletedAt));
+  const deletedCategorias = todosGrupos.flatMap((grp) =>
+    (grp.categorias ?? [])
+      .filter((cat) => Boolean(cat.deletedAt))
+      .map((cat) => ({ ...cat, grupoNome: grp.nome })),
+  );
   const isOfflineMode = await getIsOfflineModeActive();
   const usuario = context.get(userContext);
 
-  return { grupos, usuario, isOfflineMode };
+  return { grupos, deletedGrupos, deletedCategorias, usuario, isOfflineMode };
 };
 
 export function Component() {
-  const { grupos, usuario, isOfflineMode } = useLoaderData<{
-    grupos: IGrupo[];
-    usuario: UsuarioLogado;
-    isOfflineMode: boolean;
-  }>();
+  const { grupos, deletedGrupos, deletedCategorias, usuario, isOfflineMode } =
+    useLoaderData<{
+      grupos: IGrupo[];
+      deletedGrupos: IGrupo[];
+      deletedCategorias: (GrupoCategorias & { grupoNome: string })[];
+      usuario: UsuarioLogado;
+      isOfflineMode: boolean;
+    }>();
 
   const fetcher = useFetcher();
 
@@ -95,6 +111,35 @@ export function Component() {
       cat.nome.toLowerCase().includes(search.toLowerCase()),
     );
   }, [selectedGrupo, search, grupos]);
+
+  const canManage = usuario.funcao !== "vendedor" && !isOfflineMode;
+  const grupoWarning =
+    "As categorias excluídas em cascata com este grupo NÃO serão restauradas. Restaure cada categoria separadamente.";
+
+  const deletedRows: DeletedRow[] = useMemo(
+    () => [
+      ...deletedGrupos.map((grp) => ({
+        id: grp.id,
+        nome: grp.nome,
+        deletedAt: grp.deletedAt,
+        detail: "Grupo",
+        action: "/gerente/grupos",
+        entityLabel: "grupo",
+        warning: grupoWarning,
+        canRestore: canManage,
+      })),
+      ...deletedCategorias.map((cat) => ({
+        id: cat.id,
+        nome: cat.nome,
+        deletedAt: cat.deletedAt,
+        detail: `Categoria · ${cat.grupoNome}`,
+        action: "/gerente/categorias",
+        entityLabel: "categoria",
+        canRestore: canManage,
+      })),
+    ],
+    [deletedGrupos, deletedCategorias, canManage],
+  );
 
   const totalCategorias = selectedGrupo?.categorias?.length || 0;
 
@@ -171,8 +216,8 @@ export function Component() {
         )}
       </AnimatePresence>
       <div className="h-full w-full overflow-hidden bg-slate-50 p-3 md:p-5">
-        <div className="h-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex h-full flex-col lg:flex-row">
+        <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             {/* Sidebar grupos */}
             <aside className="flex w-full flex-col border-b border-slate-200 bg-slate-50/60 lg:w-85 lg:border-r lg:border-b-0">
               {/* Header */}
@@ -417,6 +462,13 @@ export function Component() {
                 </div>
               )}
             </section>
+          </div>
+
+          <div className="shrink-0 border-t border-slate-200 px-3 py-2">
+            <DeletedRowsTable
+              rows={deletedRows}
+              title="Grupos e categorias excluídos"
+            />
           </div>
         </div>
       </div>
