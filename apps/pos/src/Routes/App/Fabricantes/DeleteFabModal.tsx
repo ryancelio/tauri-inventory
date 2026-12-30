@@ -5,8 +5,8 @@ import { getFabricanteMercCount } from "../../../api/apiHelper";
 import { useToast } from "../../../context/Toast/ToastContext";
 import FullscreenModalWrapper from "../SharedComponents/FullscreenModal";
 import { Loader2, AlertTriangle } from "lucide-react";
-import { FabricantesPageLoaderData } from "./FabricantesPage";
 import AutoCompleteDropdown from "../Mercadorias/MercadoriaEdit/FormComponents/BASE-UI/AutoCompleteDropdown/AutoCompleteDropdown";
+import { loader } from "./FabricantesPage";
 
 export default function DeleteFabModal({
   fabricante,
@@ -25,7 +25,7 @@ export default function DeleteFabModal({
   const [showCascadeConfirm, setShowCascadeConfirm] = useState(false);
 
   const toaster = useToast();
-  const { fabricantes } = useLoaderData<FabricantesPageLoaderData>();
+  const { fabricantes } = useLoaderData<typeof loader>();
 
   // Fetch da contagem
   useEffect(() => {
