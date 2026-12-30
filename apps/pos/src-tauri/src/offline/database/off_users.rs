@@ -30,11 +30,9 @@ pub const USUARIOS_SELECT: &str = r#"SELECT
     Usuarios.nome,
     Usuarios.funcao,
     Usuarios.usuario,
-    Usuarios.ativo,
     Usuarios.createdAt,
     Usuarios.updatedAt,
     Usuarios.deletedAt,
-    Usuarios.ativo,
     (
         SELECT json_object(
             'id', l.id,
@@ -63,7 +61,7 @@ async fn offline_login_with_pool(
     senha: String,
 ) -> Result<LoggedUser, RustApiError> {
     let user_response: (String, String) = match sqlx::query_as(
-        "SELECT usuario, senhaHash FROM Usuarios WHERE usuario = ? AND ativo = 1 AND deletedAt IS NULL",
+        "SELECT usuario, senhaHash FROM Usuarios WHERE usuario = ? AND deletedAt IS NULL",
     )
     .bind(usuario)
     .fetch_optional(pool)
@@ -76,7 +74,9 @@ async fn offline_login_with_pool(
                     code: 400,
                     message: crate::ApiResponse {
                         response: "Usuario/Senha Inválidos".to_string(),
-                     code: None, conflito: None, },
+                        code: None,
+                        conflito: None,
+                    },
                 })
             }
         },
@@ -86,7 +86,9 @@ async fn offline_login_with_pool(
                 code: 500,
                 message: crate::ApiResponse {
                     response: "Erro interno ao conectar ao banco de dados local.".to_string(),
-                 code: None, conflito: None, },
+                    code: None,
+                    conflito: None,
+                },
             });
         }
     };
@@ -111,7 +113,7 @@ async fn offline_login_with_pool(
         // `fetch_one` para não estourar com `RowNotFound` se o usuário for
         // desativado/apagado entre a checagem da senha e esta query.
         let logged_user = match sqlx::query_as::<Sqlite, SQLiteLoggedUser>(&format!(
-            "{USUARIOS_SELECT}WHERE Usuarios.usuario = ? AND Usuarios.ativo = 1 AND Usuarios.deletedAt IS NULL"
+            "{USUARIOS_SELECT}WHERE Usuarios.usuario = ? AND Usuarios.deletedAt IS NULL"
         ))
         .bind(user_response.0)
         .fetch_optional(pool)
@@ -123,7 +125,9 @@ async fn offline_login_with_pool(
                     code: 400,
                     message: crate::ApiResponse {
                         response: "Usuario/Senha inválidos.".to_string(),
-                     code: None, conflito: None, },
+                        code: None,
+                        conflito: None,
+                    },
                 })
             }
             Err(e) => {
@@ -132,7 +136,9 @@ async fn offline_login_with_pool(
                     code: 500,
                     message: crate::ApiResponse {
                         response: "Erro interno ao conectar ao banco de dados local.".to_string(),
-                     code: None, conflito: None, },
+                        code: None,
+                        conflito: None,
+                    },
                 });
             }
         };
@@ -172,11 +178,6 @@ pub async fn offline_get_usuarios(
         if let Some(local_id) = fltr.local_id {
             qb.push(" AND Usuarios.lojaId = ").push_bind(local_id);
         }
-
-        if let Some(ativo) = fltr.ativo {
-            // `ativo` é INTEGER no SQLite; o `bind` já converte o bool.
-            qb.push(" AND Usuarios.ativo = ").push_bind(ativo);
-        }
     }
 
     let users: Vec<SQLiteUsuarioListing> = qb
@@ -198,8 +199,8 @@ mod tests {
     use crate::models::usuarios::loja_desconhecida;
     use crate::offline::database::off_audit_logs;
 
-    /// Mesmo DDL de `apps/api/src/helpers/SqliteTablesStrings.ts`, com duas
-    /// lojas e três usuários cobrindo: visível, soft-deleted, `ativo = 0`,
+    /// Mesmo DDL de `apps/api/src/helpers/SqliteTablesStrings.ts`, com três
+    /// lojas e cinco usuários cobrindo: visíveis, soft-deleted (inativos),
     /// loja soft-deleted e `lojaId` pendurado.
     async fn seed_pool() -> sqlx::SqlitePool {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:")
@@ -224,7 +225,6 @@ mod tests {
             createdAt TEXT NOT NULL,
             updatedAt TEXT NOT NULL,
             lojaId INTEGER NOT NULL,
-            ativo INTEGER NOT NULL DEFAULT 1,
             deletedAt TEXT DEFAULT NULL
         );
         "#;
@@ -259,25 +259,31 @@ mod tests {
                 .expect("falha ao inserir loja");
         }
 
-        // id, nome, funcao, usuario, lojaId, ativo, deletedAt
+        // id, nome, funcao, usuario, lojaId, deletedAt
         let usuarios = [
-            (1, "Ana Souza", "admin", "ana", 1, 1, None),
-            (2, "Bruno Lima", "gerente", "bruno", 2, 1, None),
-            (3, "Carla Dias", "vendedor", "carla", 3, 1, None),
-            (4, "Dan Alves", "vendedor", "dan", 1, 0, None),
+            (1, "Ana Souza", "admin", "ana", 1, None),
+            (2, "Bruno Lima", "gerente", "bruno", 2, None),
+            (3, "Carla Dias", "vendedor", "carla", 3, None),
+            (
+                4,
+                "Dan Alves",
+                "vendedor",
+                "dan",
+                1,
+                Some("2024-06-01T00:00:00.000Z"),
+            ),
             (
                 5,
                 "Eva Nunes",
                 "vendedor",
                 "eva",
                 2,
-                1,
                 Some("2024-06-01T00:00:00.000Z"),
             ),
         ];
 
-        for (id, nome, funcao, usuario, loja_id, ativo, deleted) in usuarios {
-            sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        for (id, nome, funcao, usuario, loja_id, deleted) in usuarios {
+            sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,deletedAt) VALUES (?,?,?,?,?,?,?,?,?)")
                 .bind(id)
                 .bind(nome)
                 .bind(funcao)
@@ -286,7 +292,6 @@ mod tests {
                 .bind("2024-01-01T00:00:00.000Z")
                 .bind("2024-01-01T00:00:00.000Z")
                 .bind(loja_id)
-                .bind(ativo)
                 .bind(deleted)
                 .execute(&pool)
                 .await
@@ -314,9 +319,6 @@ mod tests {
         if let Some(fltr) = filter {
             if let Some(local_id) = fltr.local_id {
                 qb.push(" AND Usuarios.lojaId = ").push_bind(local_id);
-            }
-            if let Some(ativo) = fltr.ativo {
-                qb.push(" AND Usuarios.ativo = ").push_bind(ativo);
             }
         }
 
@@ -368,7 +370,7 @@ mod tests {
     async fn loja_id_pendurado_degrada_em_vez_de_erro() {
         let pool = seed_pool().await;
 
-        sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,deletedAt) VALUES (?,?,?,?,?,?,?,?,?)")
             .bind(99)
             .bind("Sem Loja")
             .bind("vendedor")
@@ -377,7 +379,6 @@ mod tests {
             .bind("2024-01-01T00:00:00.000Z")
             .bind("2024-01-01T00:00:00.000Z")
             .bind(4242) // não existe em `Lojas`
-            .bind(1)
             .bind(None::<String>)
             .execute(&pool)
             .await
@@ -414,7 +415,6 @@ mod tests {
                     "updatedAt": "2024-01-01T00:00:00.000Z",
                 },
                 "usuario": "ana",
-                "ativo": true,
                 "createdAt": "2024-01-01T00:00:00.000Z",
                 "updatedAt": "2024-01-01T00:00:00.000Z",
                 "deletedAt": null,
@@ -446,8 +446,7 @@ mod tests {
                 .unwrap();
 
         let payload = serde_json::to_value(&rows[0]).unwrap();
-        // `ativo` e `deletedAt` fazem parte do payload desde que
-        // `UsuarioListing` passou a expor as duas colunas.
+        // `deletedAt` faz parte do payload de `UsuarioListing`.
         for coluna in ["lojaId", "localJson", "senhaHash"] {
             assert!(
                 payload.get(coluna).is_none(),
@@ -457,45 +456,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn filtro_por_loja_id_e_por_ativo() {
+    async fn filtro_por_loja_id() {
         let pool = seed_pool().await;
 
-        let por_loja = listar(
-            &pool,
-            false,
-            Some(UsuarioListFilter {
-                local_id: Some(1),
-                ativo: None,
-            }),
-        )
-        .await;
+        let por_loja = listar(&pool, false, Some(UsuarioListFilter { local_id: Some(1) })).await;
         assert_eq!(
             por_loja.iter().map(|u| u.id).collect::<Vec<_>>(),
-            vec![1, 4],
-            "loja 1: Ana (ativo) e Dan (inativo)"
+            vec![1],
+            "loja 1: Ana ativa; Dan está inativo (soft-deleted)"
         );
 
-        let inativos = listar(
-            &pool,
-            false,
-            Some(UsuarioListFilter {
-                local_id: None,
-                ativo: Some(false),
-            }),
-        )
-        .await;
-        assert_eq!(inativos.iter().map(|u| u.id).collect::<Vec<_>>(), vec![4]);
-
-        let combinados = listar(
-            &pool,
-            false,
-            Some(UsuarioListFilter {
-                local_id: Some(1),
-                ativo: Some(true),
-            }),
-        )
-        .await;
-        assert_eq!(combinados.iter().map(|u| u.id).collect::<Vec<_>>(), vec![1]);
+        let inativos_da_loja =
+            listar(&pool, true, Some(UsuarioListFilter { local_id: Some(1) })).await;
+        assert_eq!(
+            inativos_da_loja.iter().map(|u| u.id).collect::<Vec<_>>(),
+            vec![1, 4]
+        );
     }
 
     #[tokio::test]
@@ -504,20 +480,12 @@ mod tests {
 
         // Sem filtro nenhum: só a cláusula de `deletedAt`.
         let sem_filtro = listar(&pool, false, None).await;
-        assert_eq!(sem_filtro.len(), 4);
+        assert_eq!(sem_filtro.len(), 3);
 
-        // Com os dois filtros + `deletedAt`: um `WHERE` só, senão o SQLite
+        // Com filtro de loja + `deletedAt`: um `WHERE` só, senão o SQLite
         // reclamaria de `AND` sem condição anterior.
-        let ambos = listar(
-            &pool,
-            false,
-            Some(UsuarioListFilter {
-                local_id: Some(2),
-                ativo: Some(true),
-            }),
-        )
-        .await;
-        assert_eq!(ambos.iter().map(|u| u.id).collect::<Vec<_>>(), vec![2]);
+        let filtrados = listar(&pool, false, Some(UsuarioListFilter { local_id: Some(2) })).await;
+        assert_eq!(filtrados.iter().map(|u| u.id).collect::<Vec<_>>(), vec![2]);
 
         // `get_deleted = true` também precisa de um `WHERE` válido.
         let com_excluidos = listar(&pool, true, None).await;
@@ -546,7 +514,7 @@ mod tests {
     async fn funcao_invalida_vira_erro_em_vez_de_panic() {
         let pool = seed_pool().await;
 
-        sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,deletedAt) VALUES (?,?,?,?,?,?,?,?,?)")
             .bind(100)
             .bind("Função Ruim")
             .bind("gerente-chefe")
@@ -554,7 +522,6 @@ mod tests {
             .bind("$2b$10$hashedplaceholderplaceholderplaceholderplace")
             .bind("2024-01-01T00:00:00.000Z")
             .bind("2024-01-01T00:00:00.000Z")
-            .bind(1)
             .bind(1)
             .bind(None::<String>)
             .execute(&pool)
@@ -573,7 +540,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn offline_login_rejeita_inativo_e_excluido() {
+    async fn offline_login_rejeita_inativo() {
         let pool = seed_pool().await;
         let hash = bcrypt::hash("segredo", 4).expect("falha ao gerar hash de teste");
 
@@ -588,10 +555,10 @@ mod tests {
             .expect("usuário ativo deve conseguir entrar offline");
         assert_eq!(valido.id, 1);
 
-        for inativo_ou_excluido in ["dan", "eva"] {
-            let err = offline_login_with_pool(&pool, inativo_ou_excluido.into(), "segredo".into())
+        for inativo in ["dan", "eva"] {
+            let err = offline_login_with_pool(&pool, inativo.into(), "segredo".into())
                 .await
-                .expect_err("inativo/excluído não deve entrar offline");
+                .expect_err("usuário inativo (soft-deleted) não deve entrar offline");
             assert_eq!(err.code, 400);
         }
 
@@ -618,7 +585,11 @@ mod tests {
             .filter_map(|u| LoggedUser::try_from(u).ok())
             .collect();
 
-        assert_eq!(resolvidos.len(), 4, "o usuário soft-deleted é excluído");
+        assert_eq!(
+            resolvidos.len(),
+            3,
+            "os usuários soft-deleted são excluídos"
+        );
         assert!(resolvidos.iter().all(|u| !u.local.nome.is_empty()));
         assert!(
             resolvidos
@@ -631,7 +602,7 @@ mod tests {
         let por_id = off_audit_logs::usuarios_por_id(&pool)
             .await
             .expect("load de usuários para os audit logs");
-        assert_eq!(por_id.len(), 4);
+        assert_eq!(por_id.len(), 3);
         assert_eq!(por_id.get(&1).unwrap().local.nome, "Timoteo");
     }
 }

@@ -6,13 +6,12 @@ export async function getUserData() {
 }
 
 /**
- * Espelha `UsuarioListFilter` em `apps/pos/src-tauri/src/database/usuarios.rs`.
- * `localId` substitui o antigo `local` ("02"/"03"/"04") e `ativo` substitui
- * `active`, que nunca existiu como coluna.
+ * Espelha `UsuarioListFilter` em `apps/pos/src-tauri/src/models/usuarios.rs`.
+ * `localId` substitui o antigo `local` ("02"/"03"/"04"); inatividade é
+ * controlada por `deletedAt` (parâmetro `getDeleted`), não por `ativo`.
  */
 export interface UsuarioListFilter {
   localId?: number;
-  ativo?: boolean;
 }
 
 export async function getUsuarios(getDeleted?: boolean, filter?: UsuarioListFilter) {

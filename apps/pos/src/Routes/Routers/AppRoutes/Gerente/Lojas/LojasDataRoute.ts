@@ -31,12 +31,13 @@ export async function getDataLoader({ request }: LoaderFunctionArgs) {
 
   const funcionariosAtivos = await getUsuarios(false, {
     localId: lojaId,
-    ativo: true,
   });
-  const funcionariosInativos = await getUsuarios(false, {
+  const todosFuncionarios = await getUsuarios(true, {
     localId: lojaId,
-    ativo: false,
   });
+  const funcionariosInativos = todosFuncionarios.filter((user) =>
+    Boolean(user.deletedAt),
+  );
   const mercadoriasPrincipais = await getMercadorias({
     filter: {
       estoque: {

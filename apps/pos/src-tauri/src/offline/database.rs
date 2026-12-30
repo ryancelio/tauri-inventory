@@ -95,7 +95,39 @@ pub async fn create_db_connection(app: &AppHandle) -> Result<Pool<Sqlite>, RustA
         })?;
 
     ensure_legacy_table_views(&pool).await?;
+    migrate_usuario_ativo_column(&pool).await?;
     Ok(pool)
+}
+
+/// Backups antigos podem ter a coluna `Usuarios.ativo` (0/1). `deletedAt` é
+/// agora a única fonte de verdade para inatividade: `ativo = 0` vira
+/// `deletedAt = <data de hoje>` e a coluna antiga é removida.
+async fn migrate_usuario_ativo_column(pool: &Pool<Sqlite>) -> Result<(), RustApiError> {
+    // `PRAGMA table_info` retorna (cid, name, type, notnull, dflt_value, pk);
+    // o `FromRow` do sqlx aceita tuples com as primeiras colunas.
+    let colunas: Vec<(i64, String)> = sqlx::query_as("PRAGMA table_info(Usuarios)")
+        .fetch_all(pool)
+        .await
+        .map_err(offline_db_err)?;
+    if !colunas.iter().any(|(_, nome)| nome == "ativo") {
+        return Ok(());
+    }
+
+    sqlx::query(
+        "UPDATE Usuarios SET deletedAt = date('now', 'localtime') WHERE ativo = 0 AND deletedAt IS NULL",
+    )
+    .execute(pool)
+    .await
+    .map_err(offline_db_err)?;
+
+    if let Err(e) = sqlx::query("ALTER TABLE Usuarios DROP COLUMN ativo")
+        .execute(pool)
+        .await
+    {
+        println!("Aviso: não foi possível remover a coluna antiga Usuarios.ativo: {e}");
+    }
+
+    Ok(())
 }
 
 /// Older backups used lowercase/singular/underscored table names. SQLite
@@ -191,4 +223,74 @@ pub async fn set_db_pass(pass: String) -> Result<ApiResponse, RustApiError> {
         code: None,
         conflito: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn migra_ativo_zero_para_deleted_at_e_remove_coluna() {
+        let pool = SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+
+        sqlx::raw_sql(
+            "CREATE TABLE Usuarios (
+                id INTEGER NOT NULL PRIMARY KEY,
+                usuario TEXT NOT NULL UNIQUE,
+                ativo INTEGER NOT NULL DEFAULT 1,
+                deletedAt TEXT DEFAULT NULL
+            );",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::raw_sql(
+            "INSERT INTO Usuarios (id, usuario, ativo, deletedAt) VALUES
+                (1, 'ana', 1, NULL),
+                (2, 'dan', 0, NULL),
+                (3, 'eva', 0, '2024-06-01T00:00:00.000Z');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        migrate_usuario_ativo_column(&pool).await.unwrap();
+
+        let colunas: Vec<(i64, String)> = sqlx::query_as("PRAGMA table_info(Usuarios)")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert!(
+            !colunas.iter().any(|(_, nome)| nome == "ativo"),
+            "a coluna antiga deve ser removida"
+        );
+
+        let dan: Option<Option<String>> =
+            sqlx::query_scalar("SELECT deletedAt FROM Usuarios WHERE id = 2")
+                .fetch_optional(&pool)
+                .await
+                .unwrap();
+        let hoje = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        assert_eq!(dan.flatten().as_deref(), Some(hoje.as_str()));
+
+        let ana: Option<Option<String>> =
+            sqlx::query_scalar("SELECT deletedAt FROM Usuarios WHERE id = 1")
+                .fetch_optional(&pool)
+                .await
+                .unwrap();
+        assert_eq!(ana.flatten(), None);
+
+        let eva: String = sqlx::query_scalar("SELECT deletedAt FROM Usuarios WHERE id = 3")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(eva, "2024-06-01T00:00:00.000Z");
+
+        // Roda de novo sem a coluna: deve ser no-op.
+        migrate_usuario_ativo_column(&pool).await.unwrap();
+    }
 }

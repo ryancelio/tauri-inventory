@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
-  Check,
   ChevronDown,
   Loader2,
   Lock,
@@ -185,21 +184,11 @@ export default function AddUsuarioModal({
       { title: "Desativar Usuário." },
     );
     if (!confirmed || !usuario) return;
+    // Desativar = soft-delete (`deletedAt` é a única fonte de verdade).
+    // A reativação é feita pelo botão Restaurar na seção "Usuarios Inativos".
     await fetcher.submit(
-      { id: usuario.id, ativo: false },
-      { action: "/gerente/usuarios", method: "PUT" },
-    );
-  };
-
-  const handleReactivate = async () => {
-    const confirmed = await confirm(
-      `Você tem certeza que deseja reativar o usuario ${usuario?.nome}?`,
-      { title: "Reativar Usuário." },
-    );
-    if (!confirmed || !usuario) return;
-    await fetcher.submit(
-      { id: usuario.id, ativo: true },
-      { action: "/gerente/usuarios", method: "PUT" },
+      { id: usuario.id },
+      { action: "/gerente/usuarios", method: "DELETE" },
     );
   };
 
@@ -226,29 +215,14 @@ export default function AddUsuarioModal({
       )}
       <FullscreenModalWrapper handleClose={handleClose}>
       <div className="px-5 pt-5 pb-3">
-        {!isNew && (
+        {!isNew && !usuario?.deletedAt && (
           <button
             type="button"
-            onClick={() => {
-              if (usuario?.ativo === true) {
-                handleDeactivate();
-              } else {
-                handleReactivate();
-              }
-            }}
-            className={`absolute top-5 right-5 size-fit items-center rounded-lg ${usuario?.ativo === false ? "bg-green-500" : "bg-red-500"} p-2 text-[16px] font-bold text-white hover:brightness-95 active:brightness-105`}
+            onClick={handleDeactivate}
+            className="absolute top-5 right-5 size-fit items-center rounded-lg bg-red-500 p-2 text-[16px] font-bold text-white hover:brightness-95 active:brightness-105"
           >
             <p className="flex items-center gap-2">
-              {usuario?.ativo === true ? (
-                <>
-                  <Ban className="h-full" size={19} strokeWidth={3} /> Desativar
-                </>
-              ) : (
-                <>
-                  <Check className="h-full" size={19} strokeWidth={3} />{" "}
-                  Reativar Usuario
-                </>
-              )}
+              <Ban className="h-full" size={19} strokeWidth={3} /> Desativar
             </p>
           </button>
         )}
@@ -256,7 +230,7 @@ export default function AddUsuarioModal({
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-slate-800">
             {isNew ? "Adicionar" : "Editar"} Usuário{" "}
-            {usuario?.ativo === false && !isNew && "Inativo"}
+            {usuario?.deletedAt && !isNew && "Inativo"}
           </h2>
 
           {loja && (

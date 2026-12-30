@@ -20,7 +20,6 @@ export interface UsuarioListing {
   funcao: Funcao;
   local: ILoja;
   usuario: string;
-  ativo: boolean,
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null,
@@ -44,7 +43,6 @@ export const createUsuarioSchema = z.object({
   senha: z.string().min(4, "Senha deve ter 4 caracteres ou mais"),
   lojaId: z.number(),
   funcao: z.enum(["vendedor", "gerente", "admin"]),
-  ativo: z.boolean().optional(),
 });
 
 export type CriarUsuarioPayload = z.infer<typeof createUsuarioSchema>;

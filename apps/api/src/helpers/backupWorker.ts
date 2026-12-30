@@ -166,8 +166,6 @@ function run() {
           safeValue(usuario.createdAt),
           safeValue(usuario.updatedAt),
           safeValue(usuario.lojaId),
-          // `ativo` é BOOLEAN no MySQL; o SQLite guarda como INTEGER (0/1).
-          safeValue(usuario.ativo === undefined ? 1 : usuario.ativo ? 1 : 0),
           safeValue(usuario.deletedAt),
         ]);
       }

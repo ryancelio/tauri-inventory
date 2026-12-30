@@ -3,31 +3,36 @@ import { Store, UserRound, ShieldCheck, Users, ChevronUp } from "lucide-react";
 import CreateButton from "../../Mercadorias/MercadoriaEdit/FormComponents/CreateButton";
 import { AnimatePresence, motion } from "framer-motion";
 import AddUsuarioModal from "./UsuariosModal";
-import { useEffect, useMemo, useState } from "react";
+import { RestoreButton } from "../../SharedComponents/RestoreButton";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 export default function UsersCard({
   usuario,
   users,
+  inativos,
+  canRestore,
   isDisabled,
   loja,
 }: {
   usuario: UsuarioLogado;
   users: UsuarioListing[];
+  inativos: UsuarioListing[];
+  canRestore: (user: UsuarioListing) => boolean;
   isDisabled?: boolean;
   loja: ILoja;
 }) {
   const [addModal, setAddModal] = useState<ILoja | null>(null);
   const [editModal, setEditModal] = useState<UsuarioListing | null>(null);
 
-  // A listagem principal traz apenas usuários ativos (não excluídos); o
-  // subconjunto `ativo === false` é mantido separado do conceito de restore.
+  // `deletedAt` é a única fonte de verdade: ativos na listagem principal,
+  // inativos (soft-deleted) na seção expandável com restauração.
   const usuariosAtivos = useMemo(
-    () => users.filter((user) => user.ativo === true),
+    () => users.filter((user) => !user.deletedAt),
     [users],
   );
   const usuariosInativos = useMemo(
-    () => users.filter((user) => user.ativo === false),
-    [users],
+    () => inativos.filter((user) => Boolean(user.deletedAt)),
+    [inativos],
   );
 
   const handleDoubleClickActive = (user: UsuarioListing) => {
@@ -78,7 +83,8 @@ export default function UsersCard({
                 </h1>
 
                 <p className="text-sm text-slate-500">
-                  {users.length} usuário{users.length !== 1 && "s"}
+                  {usuariosAtivos.length + usuariosInativos.length} usuário
+                  {usuariosAtivos.length + usuariosInativos.length !== 1 && "s"}
                 </p>
               </div>
             </div>
@@ -91,27 +97,38 @@ export default function UsersCard({
         </div>
 
         {/* Tabela */}
-        <div className={`h-full ${usuariosAtivos.length > 0 || expandedInactive ?  "overflow-y-auto" : "overflow-hidden"}`}>
-          {users.length > 0 ? (
+        <div
+          className={`h-full ${
+            usuariosAtivos.length > 0 || expandedInactive
+              ? "overflow-y-auto"
+              : "overflow-hidden"
+          }`}
+        >
+          {usuariosAtivos.length > 0 || usuariosInativos.length > 0 ? (
             <div className="flex h-full flex-col justify-between divide-y divide-slate-100">
               <div className="grow">
-
-                {
-                  usuariosAtivos.length > 0 || expandedInactive ?
+                {usuariosAtivos.length > 0 ? (
                   usuariosAtivos.map((user) => (
-                  <UserRow
-                    loja={loja}
-                    user={user}
-                    handleDoubleClick={handleDoubleClickActive}
+                    <UserRow
+                      key={user.id}
+                      loja={loja}
+                      user={user}
+                      handleDoubleClick={handleDoubleClickActive}
+                    />
+                  ))
+                ) : (
+                  <EmptyUserList
+                    onClick={() => setAddModal(loja)}
+                    isDisabled={isDisabled}
+                    active
                   />
-                  )) :
-                  <EmptyUserList onClick={() => setAddModal(loja)} isDisabled={isDisabled} active />
-
-                }
+                )}
               </div>
               <div className="flex w-full flex-col">
                 <button
-                  className={`flex items-center border-b border-slate-200 bg-gray-50 px-4 py-2.5 text-center ${usuariosInativos.length > 0 && "hover:bg-slate-100"} group`}
+                  className={`flex items-center border-b border-slate-200 bg-gray-50 px-4 py-2.5 text-center ${
+                    usuariosInativos.length > 0 && "hover:bg-slate-100"
+                  } group`}
                   type="button"
                   onClick={() => {
                     if (usuariosInativos.length === 0) return;
@@ -119,13 +136,17 @@ export default function UsersCard({
                   }}
                 >
                   <span
-                    className={`text-sm font-semibold text-slate-500 transition-colors ${usuariosInativos.length > 0 && "group-hover:text-slate-800"} ${expandedInactive && "text-slate-800"}`}
+                    className={`text-sm font-semibold text-slate-500 transition-colors ${
+                      usuariosInativos.length > 0 && "group-hover:text-slate-800"
+                    } ${expandedInactive && "text-slate-800"}`}
                   >
                     Usuarios Inativos: {usuariosInativos.length}
                   </span>
                   {usuariosInativos.length > 0 && (
                     <ChevronUp
-                      className={`${expandedInactive ? "rotate-180" : "rotate-0"} ml-auto size-6 rounded-full p-1 transition-all ease-out hover:bg-slate-300`}
+                      className={`${
+                        expandedInactive ? "rotate-180" : "rotate-0"
+                      } ml-auto size-6 rounded-full p-1 transition-all ease-out hover:bg-slate-300`}
                     />
                   )}
                 </button>
@@ -136,13 +157,23 @@ export default function UsersCard({
                       animate={{ height: "auto", opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={{ duration: 0.15 }}
-                      className={`flex max-h-1/2 flex-col overflow-hidden`}
+                      className="flex max-h-1/2 flex-col overflow-hidden"
                     >
-                      {usuariosInativos.map((usuario) => (
+                      {usuariosInativos.map((inativo) => (
                         <UserRow
-                          handleDoubleClick={handleDoubleClickActive}
+                          key={inativo.id}
                           loja={loja}
-                          user={usuario}
+                          user={inativo}
+                          action={
+                            canRestore(inativo) ? (
+                              <RestoreButton
+                                id={inativo.id}
+                                action="/gerente/usuarios"
+                                nome={inativo.nome}
+                                entityLabel="usuário"
+                              />
+                            ) : undefined
+                          }
                         />
                       ))}
                     </motion.div>
@@ -159,7 +190,15 @@ export default function UsersCard({
   );
 }
 
-function EmptyUserList({onClick,active,isDisabled}:{isDisabled?: boolean, onClick: () => void, active?: boolean}) {
+function EmptyUserList({
+  onClick,
+  active,
+  isDisabled,
+}: {
+  isDisabled?: boolean;
+  onClick: () => void;
+  active?: boolean;
+}) {
   return (
     <div className="flex h-full items-center justify-center p-8">
       <div className="text-center">
@@ -183,24 +222,26 @@ function EmptyUserList({onClick,active,isDisabled}:{isDisabled?: boolean, onClic
         />
       </div>
     </div>
-  )
+  );
 }
 
 function UserRow({
   handleDoubleClick,
   user,
   loja,
+  action,
 }: {
+  handleDoubleClick?: (user: UsuarioListing) => void;
   user: UsuarioListing;
-  handleDoubleClick: (user: UsuarioListing) => void;
   loja: ILoja;
+  action?: ReactNode;
 }) {
   return (
     <div
       className="group p-4 transition-all hover:bg-slate-50"
       key={user.id}
       onDoubleClick={() => {
-        handleDoubleClick(user);
+        handleDoubleClick?.(user);
       }}
     >
       <div className="flex items-center gap-3">
@@ -212,7 +253,13 @@ function UserRow({
         {/* Dados */}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="truncate font-medium text-slate-800">{user.nome}</h2>
+            <h2
+              className={`truncate font-medium ${
+                user.deletedAt ? "text-slate-400 line-through" : "text-slate-800"
+              }`}
+            >
+              {user.nome}
+            </h2>
 
             <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">
               #{user.id}
@@ -225,6 +272,8 @@ function UserRow({
             <p className="text-sm text-slate-500 capitalize">{user.funcao}</p>
           </div>
         </div>
+
+        {action}
 
         {/* Loja */}
         <div className="hidden h-9 items-center justify-center rounded-xl bg-slate-100 px-3 text-sm font-medium text-slate-700 sm:flex">

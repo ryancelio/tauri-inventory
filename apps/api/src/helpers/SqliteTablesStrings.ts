@@ -121,8 +121,8 @@ const insertEstoquesStatement =
 
 // `lojaId` substitui a antiga coluna `local TEXT`, que era uma string hardcoded
 // ("02"/"03"/"04"). Espelha `UsuarioModel.lojaId` + `@BelongsTo(() => LojasModel)`
-// em `apps/api/src/models/Usuario.ts`. `ativo` espelha `UsuarioModel.ativo`
-// (o filtro da API chamava `active`, que não existe no model).
+// em `apps/api/src/models/Usuario.ts`. `deletedAt` é a única fonte de verdade
+// para inatividade (`ativo` foi removido).
 const createUsuarios = `CREATE TABLE Usuarios (
   id INTEGER NOT NULL PRIMARY KEY,
   nome TEXT NOT NULL,
@@ -132,13 +132,12 @@ const createUsuarios = `CREATE TABLE Usuarios (
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   lojaId INTEGER NOT NULL,
-  ativo INTEGER NOT NULL DEFAULT 1,
   deletedAt TEXT DEFAULT NULL
 );
 CREATE INDEX idx_Usuarios_lojaId ON Usuarios (lojaId);`;
 
 const insertUsuariosStatement =
-  "INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,ativo,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?)";
+  "INSERT INTO Usuarios (id,nome,funcao,usuario,senhaHash,createdAt,updatedAt,lojaId,deletedAt) VALUES (?,?,?,?,?,?,?,?,?)";
 
 const createAuditLogs = `
   CREATE TABLE AuditLogs (

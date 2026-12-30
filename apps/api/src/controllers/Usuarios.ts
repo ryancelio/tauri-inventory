@@ -167,11 +167,8 @@ export const listarUsuarios = async (
     const getDeleted = req.query.all?.toString().toLowerCase() === "true";
 
     // `UsuarioListFilter` em `apps/pos/src-tauri/src/database/usuarios.rs`:
-    // `localId`/`ativo`. Os nomes antigos (`local`/`active`) eram colunas que
-    // nunca existiram no model — `local` virou a associação e `active` é `ativo`
-    // — então o filtro era silenciosamente ignorado.
+    // filtra por `localId` e `deletedAt` (que substituiu `ativo`).
     const localId = req.body?.localId;
-    const ativo = req.body?.ativo;
 
     const usuarios = await Usuario.findAll({
       attributes: [
@@ -179,7 +176,6 @@ export const listarUsuarios = async (
         "nome",
         "usuario",
         "funcao",
-        "ativo",
         "createdAt",
         "updatedAt",
         "deletedAt",
@@ -196,7 +192,6 @@ export const listarUsuarios = async (
       paranoid: !getDeleted,
       where: {
         ...(localId !== undefined ? { lojaId: localId } : undefined),
-        ...(ativo !== undefined ? { ativo } : undefined),
       },
     });
 
@@ -325,7 +320,6 @@ export const alterarUsuario = async (
           : (usuarioData.lojaId ?? oldUser.lojaId),
         usuario: usuarioData.usuario ?? oldUser.usuario,
         senhaHash: senhaHash,
-        ativo: usuarioData.ativo ?? oldUser.ativo,
       };
 
       // O hash da senha nunca vai para o log de auditoria (que pode ser lido
@@ -456,7 +450,7 @@ export const desativarUsuario = async (
       // Nunca deixa o sistema sem nenhum administrador ativo.
       if (userData.funcao === "admin") {
         const totalAdmins = await UsuarioModel.count({
-          where: { funcao: "admin", ativo: true },
+          where: { funcao: "admin" },
           transaction: t,
         });
 
@@ -558,7 +552,6 @@ export const restaurarUsuario = async (
     }
 
     await userData.restore({ transaction: t });
-    await userData.update({ ativo: true }, { transaction: t });
 
     await AuditLog.create({
       acao: AuditLogAction.RESTORE,
@@ -567,7 +560,7 @@ export const restaurarUsuario = async (
       usuarioId: usuarioLogado.id,
       data: new Date(),
       ip: req.ip ?? null,
-      dados: { restauracao: { usuario: userData.usuario, ativo: true } },
+      dados: { restauracao: { usuario: userData.usuario } },
       nivel: AuditLogLevel.NORMAL,
     } as any, { transaction: t });
 

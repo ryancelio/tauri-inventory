@@ -57,21 +57,6 @@ export async function updateUsuarioAction(formData: FormData) {
   const confirmarSenha =
     (formData.get("confirmarSenha") as string) || undefined;
   const usuario = (formData.get("usuario") as string) || undefined;
-  const ativoString = (formData.get("ativo") as string) || undefined;
-  let ativo;
-  switch (ativoString) {
-    case "true":
-      ativo = true;
-      break;
-    case "false":
-      ativo = false;
-      break;
-    default:
-      ativo = undefined;
-      break;
-  }
-
-  console.log(lojaId);
 
   // console.log(Object.fromEntries(formData.entries()));
   if (senha && confirmarSenha) {
@@ -90,7 +75,6 @@ export async function updateUsuarioAction(formData: FormData) {
     funcao,
     usuario,
     senha,
-    ativo,
   };
 
   return await editarUsuario(payload, Number(id));

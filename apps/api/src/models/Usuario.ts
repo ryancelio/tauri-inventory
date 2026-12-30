@@ -49,13 +49,6 @@ export default class UsuarioModel extends Model {
   })
   declare usuario: string;
 
-  @Column({
-    type: DataTypes.BOOLEAN,
-    allowNull: false,
-    defaultValue: true,
-  })
-  declare ativo: boolean;
-
   @AllowNull(false)
   @Column(DataTypes.STRING)
   declare senhaHash: string;

@@ -6,7 +6,7 @@ import {
 } from "react-router";
 import { getLojas, getUsuarios } from "../../../../api/apiHelper";
 import { Search, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { getIsOfflineModeActive } from "../../../../backend/backendHelper";
 import { userContext } from "../../../../context/contexts";
 import UsersCard from "./UserCard";
@@ -16,17 +16,14 @@ import {
   restoreUsuarioAction,
   updateUsuarioAction,
 } from "../../../Routers/Actions/UsuariosActions";
-import {
-  DeletedRowsTable,
-  DeletedRow,
-} from "../../SharedComponents/DeletedRowsTable";
+import { UsuarioListing } from "@tauri-inventory/types";
 
 export async function loader({ context }: LoaderFunctionArgs) {
-  const [usuarios, todosUsuarios] = await Promise.all([
-    getUsuarios(),
-    getUsuarios(true),
-  ]);
-  const deletedUsuarios = todosUsuarios.filter((user) =>
+  // `deletedAt` é a única fonte de verdade: a listagem principal traz os
+  // usuários ativos e a seção "Usuarios Inativos" traz os soft-deleted.
+  const todosUsuarios = await getUsuarios(true);
+  const usuarios = todosUsuarios.filter((user) => !user.deletedAt);
+  const usuariosInativos = todosUsuarios.filter((user) =>
     Boolean(user.deletedAt),
   );
   const usuarioLogado = context.get(userContext);
@@ -37,7 +34,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
     return redirect("/unauthorized");
   }
 
-  return { usuarios, deletedUsuarios, isOfflineMode, usuarioLogado, lojas };
+  return { usuarios, usuariosInativos, isOfflineMode, usuarioLogado, lojas };
 }
 
 export async function action({ request, context }: ActionFunctionArgs) {
@@ -82,39 +79,44 @@ export async function action({ request, context }: ActionFunctionArgs) {
 export function Component() {
   const [search, setSearch] = useState("");
 
-  const { usuarios, deletedUsuarios, usuarioLogado, isOfflineMode, lojas } =
-    useLoaderData<typeof loader>();
+  const {
+    usuarios,
+    usuariosInativos,
+    usuarioLogado,
+    isOfflineMode,
+    lojas,
+  } = useLoaderData<typeof loader>();
 
-  const usuariosFiltrados = useMemo(() => {
-    return usuarios.filter(
-      (user) =>
-        user.nome.toLowerCase().includes(search.toLowerCase()) ||
-        user.funcao.toLowerCase().includes(search.toLowerCase()) ||
-        user.id.toString().includes(search),
-    );
-  }, [usuarios, search]);
+  const matchesSearch = useCallback(
+    (user: UsuarioListing) => {
+      const term = search.toLowerCase();
+      return (
+        user.nome.toLowerCase().includes(term) ||
+        user.funcao.toLowerCase().includes(term) ||
+        user.id.toString().includes(search)
+      );
+    },
+    [search],
+  );
 
-  const deletedRows: DeletedRow[] = useMemo(
-    () =>
-      deletedUsuarios.map((user) => {
-        const canRestore =
-          !isOfflineMode &&
-          usuarioLogado.funcao !== "vendedor" &&
-          user.id !== usuarioLogado.id &&
-          (usuarioLogado.funcao === "admin" ||
-            (usuarioLogado.local.id === user.local.id &&
-              user.funcao !== "admin"));
-        return {
-          id: user.id,
-          nome: user.nome,
-          deletedAt: user.deletedAt,
-          detail: `${user.usuario} · ${user.local?.nome ?? ""}`,
-          action: "/gerente/usuarios",
-          entityLabel: "usuário",
-          canRestore,
-        };
-      }),
-    [deletedUsuarios, isOfflineMode, usuarioLogado],
+  const usuariosFiltrados = useMemo(
+    () => usuarios.filter(matchesSearch),
+    [usuarios, matchesSearch],
+  );
+  const inativosFiltrados = useMemo(
+    () => usuariosInativos.filter(matchesSearch),
+    [usuariosInativos, matchesSearch],
+  );
+
+  const canRestore = useCallback(
+    (user: UsuarioListing) =>
+      !isOfflineMode &&
+      usuarioLogado.funcao !== "vendedor" &&
+      user.id !== usuarioLogado.id &&
+      (usuarioLogado.funcao === "admin" ||
+        (usuarioLogado.local.id === user.local.id &&
+          user.funcao !== "admin")),
+    [isOfflineMode, usuarioLogado],
   );
 
   return (
@@ -162,22 +164,23 @@ export function Component() {
           <div className="grid min-h-0 grid-cols-1 gap-5 overflow-y-auto p-5 xl:grid-cols-3">
             {lojas.map((loja) => (
               <UsersCard
+                key={loja.id}
                 usuario={usuarioLogado}
                 users={usuariosFiltrados.filter(
                   (user) => user.local.id === loja.id,
                 )}
-                isDisabled={isOfflineMode || (usuarioLogado.funcao !== "admin" && usuarioLogado.local.id !== loja.id)}
+                inativos={inativosFiltrados.filter(
+                  (user) => user.local.id === loja.id,
+                )}
+                canRestore={canRestore}
+                isDisabled={
+                  isOfflineMode ||
+                  (usuarioLogado.funcao !== "admin" &&
+                    usuarioLogado.local.id !== loja.id)
+                }
                 loja={loja}
               />
             ))}
-          </div>
-
-          {/* Sub-tabela de excluídos, fora da listagem principal */}
-          <div className="shrink-0 border-t border-slate-200 px-5 py-3">
-            <DeletedRowsTable
-              rows={deletedRows}
-              title="Usuários excluídos"
-            />
           </div>
         </div>
       </div>

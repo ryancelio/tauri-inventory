@@ -74,11 +74,8 @@ export const login = async (
       return res.status(400).json({ response: "Usuário ou Senha Inválidos." });
     const user = row;
 
-    if (user && user.ativo === false) {
-      return res.status(400).json({
-        response: "Usuario desativado. Entre em contato com um administrador.",
-      });
-    }
+    // Usuários soft-deleted não entram: o findOne padrão já os exclui
+    // (paranoid). `deletedAt` é a única fonte de verdade para inatividade.
     const matches = await bcrypt.compare(senha, user.senhaHash);
 
     if (!matches)
@@ -154,7 +151,7 @@ export const refresh = async (req: Request, res: Response) => {
       include: [{ association: "local" }],
     });
 
-    if (!row || row.ativo === false) {
+    if (!row) {
       return res.status(401).json({
         response: "Sessão expirada, faça login novamente.",
         code: "SESSION_EXPIRED",

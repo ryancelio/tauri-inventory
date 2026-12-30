@@ -10,6 +10,7 @@
 
 import sequelize from "../config/db";
 import { renameLegacyTables } from "../helpers/legacyTableRenames";
+import { migrateUsuarioAtivoToDeletedAt } from "../helpers/migrateUsuarioAtivo";
 import AtributoModel from "./Atributo";
 import AuditLog from "./AuditLogs";
 import CategoriaModel from "./Categoria";
@@ -43,6 +44,7 @@ sequelize.addModels([
 void (async () => {
   try {
     await renameLegacyTables(sequelize);
+    await migrateUsuarioAtivoToDeletedAt(sequelize);
     await sequelize.sync({ alter: true });
     console.log("Modelos sincronizados com sucesso.");
   } catch (e) {

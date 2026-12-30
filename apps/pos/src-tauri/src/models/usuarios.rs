@@ -65,7 +65,6 @@ pub struct UsuarioListing {
     pub funcao: Funcao,
     pub local: Loja,
     pub usuario: String,
-    pub ativo: bool,
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
@@ -81,14 +80,12 @@ pub struct LoginPayload {
 ///
 /// `local_id` substitui o antigo `local: Option<String>` ("02"/"03"/"04"): a
 /// coluna agora é `Usuarios.lojaId` e a loja é uma entidade, não um código.
-/// `ativo` substitui `active`, que nunca existiu no model.
+/// Inatividade é filtrada por `deletedAt` (via `get_deleted`), não por `ativo`.
 #[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UsuarioListFilter {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_id: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ativo: Option<bool>,
 }
 
 /// Payload de criação enviado para a API.
@@ -126,8 +123,6 @@ pub struct UpdateUsuarioPayload {
     pub loja_id: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub funcao: Option<Option<Funcao>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ativo: Option<Option<bool>>,
 }
 
 /// Loja devolvida quando `lojaId` não resolve (ponteiro pendurado para uma loja
@@ -189,7 +184,6 @@ pub struct SQLiteUsuarioListing {
     pub funcao: String,
     pub local_json: Option<String>,
     pub usuario: String,
-    pub ativo: bool,
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
@@ -248,7 +242,6 @@ impl TryFrom<SQLiteUsuarioListing> for UsuarioListing {
             nome: value.nome,
             funcao,
             local,
-            ativo: value.ativo,
             usuario: value.usuario,
             created_at: value.created_at,
             updated_at: value.updated_at,
